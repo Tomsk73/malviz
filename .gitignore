@@ -1,0 +1,8 @@
+bin/
+web/node_modules/
+web/dist/
+web/tsconfig.tsbuildinfo
+*.log
+.DS_Store
+# Registry credentials written by `chainctl auth configure-npm`.
+.npmrc

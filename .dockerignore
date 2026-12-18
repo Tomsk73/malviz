@@ -1,0 +1,10 @@
+bin/
+web/node_modules/
+web/dist/
+deploy/
+.git/
+*.log
+# Registry credentials never enter the build context; the web image reads them
+# as a build secret (see build/Dockerfile.web).
+.npmrc
+**/.npmrc

@@ -1,0 +1,134 @@
+# What malviz reads, and how it reads it.
+#
+# Every url may also be a local path: a copy of the file, for tests or for a
+# machine without access.
+
+# The MAL-ID database: OpenSSF Malicious Packages. Its reports are OSV records
+# with MAL- identifiers, the same ones Chainguard's block list names.
+reference:
+  id: ossf-malicious-packages
+  name: OpenSSF Malicious Packages
+  homepage: https://github.com/ossf/malicious-packages
+  notes: >-
+    The public database of malicious package reports (Apache-2.0). Each report
+    carries its own publication date and, per contributing source, when the
+    database took it in.
+  # A tarball of the repository's main branch.
+  url: https://codeload.github.com/ossf/malicious-packages/tar.gz/refs/heads/main
+  malicious_path: osv/malicious
+  withdrawn_path: osv/withdrawn
+  # The sources that contribute reports (database_specific
+  # "malicious-packages-origins"). One not listed here is shown by its id.
+  origins:
+    - id: ghsa-malware
+      name: GitHub Advisory Database
+      homepage: https://github.com/advisories?query=type%3Amalware
+      notes: Malware advisories GitHub publishes, mostly for npm.
+    - id: amazon-inspector
+      name: Amazon Inspector
+      homepage: https://aws.amazon.com/inspector/
+    - id: ossf-package-analysis
+      name: OpenSSF Package Analysis
+      homepage: https://github.com/ossf/package-analysis
+    - id: reversing-labs
+      name: ReversingLabs
+      homepage: https://www.reversinglabs.com/
+    - id: checkmarx
+      name: Checkmarx
+      homepage: https://checkmarx.com/
+    - id: kam193
+      name: kam193
+      homepage: https://github.com/kam193
+      notes: An independent researcher's reports of PyPI campaigns.
+    - id: google-open-source-security
+      name: Google Open Source Security
+    - id: oracle-using-macaron
+      name: Oracle, using Macaron
+      homepage: https://github.com/oracle/macaron
+
+# Chainguard's global block list: what Chainguard Libraries withholds from
+# every organization.
+blocklist:
+  id: chainguard
+  name: Chainguard Libraries
+  homepage: https://edu.chainguard.dev/chainguard/libraries/
+  notes: >-
+    Read from the platform API (Malware.ListBlockList) with the token of
+    whoever runs the ingest. One row per source that flagged a version or a
+    whole package, each with the time it was added.
+  api: https://console-api.enforce.dev
+  # The environment variable a job is handed its token in. Without it the
+  # ingest runs "chainctl auth token".
+  token_env: CHAINGUARD_TOKEN
+  # Nothing on the list is older than this. A full load reads from here on and
+  # checks its count against the list's own total.
+  start: "2026-05-01"
+  # What each value of a row's "source" means:
+  #   own        Chainguard's verdict
+  #   reference  imported from the MAL-ID database
+  #   takedown   the registry removed the package
+  # A source not listed here is counted as "other".
+  sources:
+    - id: chainguard
+      kind: own
+      name: Chainguard analysis
+      notes: Verdicts of Chainguard's own scanning, with the signals that led to them.
+    - id: manual
+      kind: own
+      name: Chainguard, by hand
+      notes: Blocks a person at Chainguard added.
+    - id: osv
+      kind: reference
+      name: MAL-ID database
+      notes: Imported from a published report; the row names its MAL-ID.
+    - id: ossf-commits
+      kind: reference
+      name: MAL-ID database, before publication
+      notes: >-
+        Read from the database's repository as reports are committed, before
+        they have an ID.
+    - id: npm-registry-takedown
+      kind: takedown
+      name: npm takedown
+      notes: The npm registry replaced the package with a security placeholder.
+  # Time to block is measured for reports published on or after the day an
+  # ecosystem's list went live: what was imported in bulk before then has the
+  # time of the import, which is not a detection time. Without an entry here
+  # the day is derived: the day after the last bulk import of old reports.
+  live_from:
+    # The list's two bulk imports for npm were on 14 and 28 May 2026.
+    npm: "2026-05-29"
+
+# Lists of malicious packages that vendors published themselves.
+public_lists:
+  - id: jfrog-research
+    name: JFrog Security Research
+    type: jfrog_research
+    homepage: https://research.jfrog.com/
+    notes: >-
+      The packages JFrog's researchers disclosed, by package and day, without
+      versions. JFrog took the list offline on 11 May 2026; this is its last
+      state in the repository's history. It has no licence, so malviz fetches
+      it at load time and keeps no copy in its own repository.
+    url: https://raw.githubusercontent.com/jfrog/research/752de60866/src/malicious/malicious-data.json
+    frozen: "2026-05-10"
+
+# Vendors looked for in the reports: among the credits, and among the sites
+# the references point to. Being named in a report says who found or wrote
+# about a package. It says nothing about what the vendor's product blocks.
+vendors:
+  - id: socket
+    name: Socket
+    homepage: https://socket.dev/
+    credit: ["socket"]
+    hosts: [socket.dev]
+  - id: sonatype
+    name: Sonatype
+    homepage: https://www.sonatype.com/
+    credit: ["sonatype"]
+    hosts: [sonatype.com]
+  - id: jfrog
+    name: JFrog
+    homepage: https://jfrog.com/
+    credit: ["jfrog"]
+    hosts: [jfrog.com]

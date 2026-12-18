@@ -1,0 +1,30 @@
+# Starting point for a real cluster: pin image tags, provide the database
+# secret and the Chainguard token (Secret malviz-chainguard, key "token") from
+# your secret store, and set the ingress host and TLS.
+#
+# The scheduled loads need a token that is valid whenever they run. One from
+# "chainctl auth token" lasts about an hour, so the Secret has to be kept
+# fresh by something that can sign in unattended (see README.md, "Running the
+# loads unattended").
+#
+# malviz is for internal use: keep the ingress private.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: malviz-api
+    newName: REGISTRY/malviz-api
+    newTag: v0.1.0
+  - name: malviz-web
+    newName: REGISTRY/malviz-web
+    newTag: v0.1.0
+  - name: malviz-ingest
+    newName: REGISTRY/malviz-ingest
+    newTag: v0.1.0
+patches:
+  - target: { kind: Ingress, name: malviz }
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: malviz.example.com

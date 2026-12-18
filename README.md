@@ -1,0 +1,344 @@
+# malviz
+
+malviz sets the malicious packages that Chainguard Libraries blocks against the
+public record of malicious packages, and shows how the two compare: how much
+of what is publicly reported Chainguard blocks, how soon after the report, how
+often the block came first, and what Chainguard blocks that nobody has reported.
+
+It follows the pattern of [vulnviz](https://github.com/Tomsk73/vulnviz): a Go
+ingest job, a Go REST API over PostgreSQL, and a React dashboard with
+hand-rolled SVG charts, each in its own image on a Chainguard base.
+
+**malviz is for internal use.** It reads Chainguard's block list with the
+login of whoever runs it, and nothing in it is designed to be handed on.
+
+Two records are compared:
+
+- **The MAL-ID database**: the [OpenSSF Malicious Packages](https://github.com/ossf/malicious-packages)
+  repository. Its reports are OSV records with `MAL-` identifiers, the same
+  identifiers Chainguard's block list names. About 243,000 reports when malviz
+  was built (December 2026), nine in ten of them for npm.
+- **The block list**: the global list of versions and whole packages that
+  Chainguard Libraries refuses to serve, read from the Chainguard platform API.
+
+No vendor's product is measured. Socket, Sonatype (Nexus) and JFrog
+(Artifactory) publish no list of what their products block, so they appear
+only through public records: reports of the database that credit or cite them,
+and one list of disclosures JFrog published itself. See
+[Known limitations](#known-limitations).
+
+## What it shows
+
+Every section says in one line what it shows and links to the explanations
+page, which says how the figure is worked out. Every count on a chart opens
+the list of records behind it, and the list adds up to the count.
+
+**Against the MAL-ID database** (`/`)
+
+| Section | Question |
+| --- | --- |
+| Headline | Share of reports blocked; share blocked before the report was published; median time to block |
+| Blocked and not blocked | Reports by month: blocked, partly blocked, not blocked |
+| Time to block | From the report to the first block, in bands, split by what blocked first; median and 90th percentile by month |
+| Ahead of the database | Reports whose package was already blocked when they were published, and how far ahead |
+| Beyond the database | Blocks no report covers, by month and class; what the database came to say of Chainguard's own verdicts |
+| Not blocked right now | Reports the list does not fully cover today, by age, first reporter and ecosystem |
+| Reports published per month | The database's own volume, by ecosystem or first reporter |
+| Browse, and look up | The records behind any count; one package or one report in full, in order of time |
+
+**The block list** (`/chainguard`): its size as it stands, what was added each
+month (by what blocked first, by class, by ecosystem, in the database or not),
+the signals of Chainguard's own verdicts, and the list by ecosystem, by source
+and by package. Rows that have left the list are listed too.
+
+**Reporters and vendors** (`/reporters`): the period's reports by the source
+that contributed them, and the reports that name Socket, Sonatype or JFrog,
+each with what the block list has for them; and JFrog's public list against
+the database and the block list. All of it is public attribution. None of it
+is a product's block list.
+
+**Summary report** (`/report`): the figures of one period on one page, to
+print or save as a PDF from the browser.
+
+**Explanations** (`/explanations`): how every figure is worked out, how each
+source is read, and what none of it can show.
+
+The filters live in the URL, so a view can be shared: date range, ecosystem,
+reporting source, class of block, unit (reports or versions) and anchor (from
+publication or from database entry).
+
+## How it counts
+
+- **Unit.** A report, counted once per package it covers (the default); or
+  each version a report names. A report about all versions counts once either way.
+- **Blocked.** A report is blocked when every version it names is on the list,
+  as that version or under a block on the whole package. It is partly blocked
+  when some are. A report about all versions is blocked by a block on the
+  whole package, and partly blocked when the list has only versions of it.
+- **Matching.** By ecosystem and package name, made comparable the way each
+  registry compares names (PEP 503 for PyPI; case-insensitive for NuGet, Go,
+  crates.io and Packagist; `group:artifact` for Maven), and by version. A row
+  of the list that names a MAL-ID is also matched to that report directly.
+- **Served ecosystems.** Those with any entry on the block list. Reports for
+  the others (RubyGems, VS Code, Packagist when malviz was built) are left out
+  of every share, and the headline says how many.
+- **Time to block.** From the report to the earliest row of the list for what
+  it reports. It is measured only for blocked reports published on or after
+  the day their ecosystem's list went live (see below). A block that came
+  first is counted as "before the report" and is not averaged in as zero or as
+  a negative time; the median and the 90th percentile describe the blocks that
+  followed their report.
+- **When a list went live.** The block list began in May 2026, and each
+  ecosystem's list was first filled by importing what the database already
+  had. Those rows carry the time of the import, which is not a detection time.
+  `live_from` in `configs/sources.yaml` sets the day per ecosystem (npm:
+  29 May 2026, after its two bulk imports). Where it is not set the day is
+  derived: the day after the last day on which a twentieth or more of the
+  ecosystem's imported rows arrived at once (and at least a hundred), at least
+  half of them for reports more than a week old; failing that, the day after
+  the list's first entry. Check the derived days on the block list page before
+  relying on a time to block for those ecosystems.
+- **Anchor.** A report's own publication date (the default, and the stricter
+  one: it can precede the report's arrival in the database), or the time the
+  database first took it in.
+- **Class.** The list does not label its entries, so malviz reads the class
+  from each row: greyware when its description or a signal says so; malware
+  when the row names a report, came from the database or a registry takedown,
+  or carries a specific signal; unclassified otherwise. An entry flagged by
+  several rows takes the gravest class. Reports of the database are all malware.
+- **In the database.** An entry of the list is in the database when a report
+  that is not withdrawn covers it, by name and version or by the MAL-ID its row
+  names. Withdrawn reports are loaded and left out; an entry resting only on
+  one is marked.
+- **Removed rows.** The API keeps no history. A row present at one full load
+  and absent at the next is marked as having left the list at the time of that
+  load, and stops counting.
+
+## Data sources
+
+| Source | How it is read | Size (Dec 2026) |
+| --- | --- | --- |
+| MAL-ID database | One tarball of the repository's main branch from `codeload.github.com` (Apache-2.0); `osv/malicious` and `osv/withdrawn`. Replaced whole at every load. | 49 MB, 243,000 reports |
+| Chainguard block list | `GET /libraries/v1/malware/blocklist` on `console-api.enforce.dev` with a bearer token; 500 rows a page, read in parallel windows of time. One row per source that flagged a version or package. | about 545,000 rows |
+| JFrog public list | One JSON file from a pinned commit of `github.com/jfrog/research`. It has no licence, so it is fetched at load time and never copied into this repository. Packages without versions; frozen at 10 May 2026. | 6,093 packages |
+
+What each value of a block list row's `source` means (Chainguard's own
+verdict, an import from the database, a registry takedown), the sources that
+contribute to the database, and the vendors looked for in reports are all in
+[configs/sources.yaml](configs/sources.yaml).
+
+A load that comes back empty, or with under half of what is stored, is refused
+and the stored data kept. A full load of the block list also checks its row
+count against the total the API reports.
+
+The ingest identifies itself to the servers it reads with a generic
+`User-Agent` (`package-report-ingest/1.0`). Set `MALVIZ_USER_AGENT` to change it.
+
+## Repository layout
+
+```text
+cmd/api            REST API server
+cmd/ingest         ingestion CLI (mal | blocklist | sync | public | reclassify | aggregate | all | migrate)
+internal/mal       MAL-ID reports: OSV parsing, origins, credits, vendor mentions, the tarball walk
+internal/blocklist the block list: API client (paging, parallel windows, retries), row parsing, classification
+internal/publiclist JFrog's public list
+internal/pkgname   canonical ecosystem, package and version keys
+internal/facts     what the fact rebuild and the API share: statuses, units, anchors, bands
+internal/aggregate fact table rebuild        internal/api     handlers, queries, response cache
+internal/ingest    fetch, COPY loaders, the three loads
+internal/config    configs/sources.yaml       internal/db      connection + embedded SQL migrations
+configs/sources.yaml   sources and how they are read (copied into deploy/k8s/base for kustomize)
+web/               Vite + React + TypeScript dashboard (hand-rolled SVG charts)
+build/             Dockerfiles (Chainguard base images) and nginx.conf
+deploy/compose.yaml    local stack;  deploy/k8s   kustomize base + kind/prod overlays
+```
+
+## Running locally
+
+Prerequisites: Go 1.25+, Node 20.19+ or 22.12+ (required by Vite 8), Docker,
+`chainctl`, and for the cluster path kind and kubectl.
+
+### Dependencies come from Chainguard Libraries
+
+The repository configures no package registry. Set up Chainguard Libraries
+once, as documented at <https://edu.chainguard.dev/chainguard/libraries/>:
+
+- **npm**: run `chainctl auth configure-npm` in `web/`. It writes `web/.npmrc`
+  with a short-lived token; the file is ignored by git and by the Docker
+  build context. Install promptly, and run it again when the token has expired.
+- **Go**: set your Go environment for Chainguard Libraries for Go as that
+  documentation describes (`go env -w`). `make images` passes `GOPROXY`,
+  `GONOSUMDB` and a netrc file (`NETRC=path`) through to the image builds.
+
+Then install. The first run also writes `go.sum` and `web/package-lock.json`,
+which the repository does not have until they are committed:
+
+```bash
+go mod tidy                     # github.com/lib/pq, gopkg.in/yaml.v3
+(cd web && npm install)
+make test                       # go test, go vet, and the frontend type-check
+```
+
+### Load and run
+
+```bash
+chainctl auth login             # the block list is read with your own login
+make db-up                      # PostgreSQL on localhost:5434 (cgr.dev/chainguard/postgres)
+make ingest-all                 # MAL-ID database, the whole block list, the public list, then the rebuild
+make run-api                    # :8081
+make run-web                    # :5174, proxies /api to :8081
+```
+
+`ingest all` downloads 49 MB and makes about 1,100 requests to the block list
+API, eight at a time and 7 to 9 seconds each: expect about 20 minutes. The
+MAL-ID database alone loads in under 30 seconds, and the rebuild of the
+derived tables takes about 20 seconds.
+
+- `ingest mal` reloads the MAL-ID database.
+- `ingest blocklist` reads the whole block list and marks what has left it.
+- `ingest sync` reloads the MAL-ID database and reads the block list rows
+  added since the last load, with a day's overlap (`-overlap`). It only adds
+  rows. The first `sync` on an empty database is a full load.
+- `ingest public` loads the public lists; `ingest aggregate` rebuilds the
+  derived tables without fetching; `ingest reclassify` reads every stored
+  row's class again after a change to the classification rules.
+- `-blocklist-file` loads the block list from a saved copy (API responses one
+  after another, or one row per line) in place of the API.
+
+**The token.** The ingest takes a Chainguard token from `$CHAINGUARD_TOKEN`,
+or runs `chainctl auth token` when that is not set. The token is sent only to
+the API address in the config and is never stored or logged. A token from
+`chainctl` lasts about an hour, which is enough for one full load; when a
+token from the environment is refused, the load stops and says so.
+
+With Compose: `docker compose -f deploy/compose.yaml up --build`, then
+`CHAINGUARD_TOKEN=$(chainctl auth token) docker compose -f deploy/compose.yaml run --rm ingest all`;
+the UI is on <http://localhost:8001>. The web image needs `web/.npmrc` (above).
+
+The ports differ from vulnviz's, so both can run side by side: database 5434,
+API 8081, Vite 5174, web 8001.
+
+## Deploying to Kubernetes
+
+```bash
+make images                     # malviz-api:dev, malviz-ingest:dev, malviz-web:dev
+make kind-up kind-load          # local cluster "malviz", port 30081 → localhost:8001
+make kind-token                 # your current Chainguard token, into the Secret malviz-chainguard
+make kind-deploy                # applies deploy/k8s/overlays/kind; the bootstrap job starts the full load
+kubectl --context kind-malviz -n malviz logs -f job/malviz-ingest-bootstrap
+```
+
+Every `make kind-*` target names the cluster's own kubectl context
+(`kind-malviz`), so the current context does not matter.
+
+To put a change to the API or the web front end onto a running cluster without
+touching the database: `make kind-redeploy` (or `kind-redeploy-api`,
+`kind-redeploy-web`). To load what is new: `make kind-sync`, which refreshes
+the token and runs the hourly sync once.
+
+The base kustomization creates:
+
+- `malviz-db` StatefulSet (Chainguard PostgreSQL, 10 Gi PVC, 512 Mi of shared memory for parallel queries) and headless Service
+- `malviz-api` Deployment (2 replicas, `/readyz` pings the database, applies migrations on start)
+- `malviz-web` Deployment (nginx serving the SPA, proxying `/api/` to the API Service) and an Ingress
+- `malviz-ingest-bootstrap` Job (full load) and two CronJobs: an hourly `sync` and a daily full read of the block list at 03:40
+- a ConfigMap with `sources.yaml` and a Secret with the database credentials (replace the generated secret in your overlay)
+
+The Chainguard token is **not** in the manifests. The jobs read it from the
+Secret `malviz-chainguard`, key `token`, which is optional: a job without it
+still loads the MAL-ID database and rebuilds the figures, then fails saying
+the block list could not be read.
+
+### Running the loads unattended
+
+A token from `chainctl auth token` lasts about an hour, so on kind the two
+CronJobs are suspended and loads are started by hand (`make kind-sync`). A
+cluster that is to load on its own needs the Secret kept fresh by something
+that can sign in without a person: an assumable identity for the cluster's
+workload, exchanged for a token before each run. The ingest does not do that
+exchange itself, and the prod overlay does not set it up.
+
+All pods run as non-root with a read-only root filesystem and dropped
+capabilities; the namespace enforces the `restricted` Pod Security Standard.
+The jobs must reach `codeload.github.com`, `console-api.enforce.dev` and
+`raw.githubusercontent.com`. `deploy/k8s/overlays/prod` is the template for a
+real cluster: set the registry, tags, ingress host and secret sources, and
+keep the ingress private.
+
+## API
+
+All under `/api/v1`, JSON, `{"data": …, "data_as_of": …}`. Responses are cached
+until the next ingest run finishes.
+
+Shared parameters: `from`, `to` (`YYYY-MM`), `ecosystem` (comma-separated),
+`class` (`malware` default, `greyware`, `unclassified`, `all`), `unit`
+(`report` default, `version`), `anchor` (`published` default, `imported`),
+`origin`, `vendor`, `unserved=true`.
+
+| Endpoint | What it returns |
+| --- | --- |
+| `meta` | Sources as configured, ecosystems with their live days, origins, bands |
+| `status` | Last run of each load, and what is stored (not cached) |
+| `coverage/summary`, `coverage/monthly` | Blocked, partly, not blocked; timed, before the report, median and 90th percentile |
+| `lag/distribution`, `lag/monthly` | Time to block in bands split by what blocked first; by month |
+| `lead/monthly` | Blocks that came before the report: by month, and how far ahead |
+| `unblocked` | Not blocked right now, by age, ecosystem and first reporter (no date range) |
+| `reports/monthly?by=ecosystem\|origin\|status` | The database's volume by month |
+| `reporters` | Reports by contributing source and by vendor named; public lists against the database and the list |
+| `beyond/monthly` | Blocks with no report, by month and class; Chainguard's own verdicts against the database |
+| `blocks/summary` | The list as it stands: totals, by ecosystem, by class, by source, removed rows |
+| `blocks/monthly?by=kind\|class\|ecosystem\|database` | What was added each month |
+| `signals/monthly` | Signals of Chainguard's own verdicts by month |
+| `breakdown?q=&sort=&database=&page=` | The list by package |
+| `records?kind=reports\|blocks\|removed` | The records behind a count; every chart's filter has a parameter (`status`, `timed`, `band`, `lead_band`, `age`, `first_kind`, `first_origin`, `database`, `by`, `source`, `signal`, `scope`, `month`, `dated=false`, `q`, `sort`, `dir`, `page`, `limit`) |
+| `packages?q=&ecosystem=` | Package names matching a fragment |
+| `package?ecosystem=&name=` | One package: its reports, every row of the list for it, the public lists that name it |
+| `mal/{id}` | One report in full, with what the list has for it |
+| `report` | Every figure of a period in one document, composed from the endpoints above |
+
+`/healthz` and `/readyz` are for probes.
+
+## Design notes
+
+- **Facts, not aggregates.** The data is small (about a quarter of a million
+  reports and half a million rows of the list), so there are no
+  pre-aggregated tables: the ingest rebuilds three fact tables
+  (`fact_report`, `fact_report_version`, `fact_block`) and the API groups them
+  on request and caches the answer until the next run.
+- **One definition, two users.** Statuses, units, anchors and bands are in
+  `internal/facts`, used by both the rebuild and the API, so a chart and the
+  list behind it cannot disagree about what "blocked" or "within a day" means.
+- **Colour follows the thing.** Chainguard's own verdicts always take the same
+  colour, imports from the database another; a source keeps its colour when
+  the filters change.
+- **The summary report is the dashboard's own data.** `/api/v1/report` calls
+  the same functions as the other endpoints, and the page is printed by the
+  browser, so there is no second rendering to keep in step.
+
+## Known limitations
+
+- **The block list has history from May 2026 only**, and what was imported in
+  bulk since then carries the time of the import, not of a detection. Time to
+  block leaves those out, so it rests on the recent months alone.
+- **A block is a row on a list, not a refusal.** malviz reads the global list.
+  It holds nothing about what any organization tried to install or was refused.
+- **Greyware has no public counterpart.** Much of what Chainguard adds on its
+  own verdict is greyware, which the database does not collect, so "beyond the
+  database" is not a measure of what others miss.
+- **A vendor named in a report is not that vendor's product.** It says who
+  found or wrote about a package. What Socket, Sonatype Nexus or JFrog
+  Artifactory block, and when, is not public; comparing products would need
+  their data and their consent.
+- **JFrog's public list is narrow and closed**: packages without versions,
+  only what JFrog's researchers disclosed, and frozen at 10 May 2026, before
+  the block list began. There is no time to compare.
+- **The database's dates are its reporters' dates.** Neither anchor is the
+  moment a package became dangerous. That would need each registry's own
+  publication time (npm keeps it after a takedown), which malviz does not load.
+- **Removals are seen late.** A row removed from the list is noticed only at
+  the next full load, and one that came and went between two loads is never seen.
+- **The classes are malviz's reading** of signals and descriptions, and can be
+  wrong for a given entry. Compare the class totals with the API's own
+  statistics after changing the rules, then run `ingest reclassify`.
+- **Unattended loads need an identity** that malviz does not set up (see
+  [Running the loads unattended](#running-the-loads-unattended)).

@@ -1,0 +1,36 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: malviz
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - api.yaml
+  - web.yaml
+  - ingest.yaml
+configMapGenerator:
+  # A copy of configs/sources.yaml (make manifests keeps it in step): kustomize
+  # can only read files under its own directory.
+  - name: malviz-sources
+    files:
+      - sources.yaml
+secretGenerator:
+  - name: malviz-db
+    literals:
+      # Replace in an overlay (or use an external secret operator) for anything beyond a demo.
+      - POSTGRES_USER=malviz
+      - POSTGRES_PASSWORD=change-me
+      - POSTGRES_DB=malviz
+      - DATABASE_URL=postgres://malviz:change-me@malviz-db:5432/malviz?sslmode=disable
+# The Chainguard token the ingest jobs read the block list with is not
+# generated here: it is a credential, and is kept out of the repository. See
+# ingest.yaml.
+images:
+  - name: malviz-api
+    newName: malviz-api
+    newTag: dev
+  - name: malviz-web
+    newName: malviz-web
+    newTag: dev
+  - name: malviz-ingest
+    newName: malviz-ingest
+    newTag: dev

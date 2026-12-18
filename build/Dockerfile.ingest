@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# Ingest job: static Go binary plus the default sources config. It needs
+# nothing else at run time: the block list is read with the token in
+# $CHAINGUARD_TOKEN (there is no chainctl in the image).
+ARG GO_IMAGE=cgr.dev/chainguard/go:latest-dev
+ARG RUNTIME_IMAGE=cgr.dev/chainguard/static:latest
+
+FROM ${GO_IMAGE} AS build
+WORKDIR /src
+ARG GOPROXY
+ARG GONOSUMDB
+ARG GOFLAGS
+COPY go.mod go.sum ./
+RUN --mount=type=secret,id=netrc,target=/root/.netrc,required=false go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ingest ./cmd/ingest
+# Empty scratch dir owned by the runtime user, so a fresh named volume mounted
+# at /scratch (e.g. in Compose, which has no fsGroup) inherits writable ownership.
+RUN mkdir -p /out/scratch
+
+FROM ${RUNTIME_IMAGE}
+COPY --from=build --chown=65532:65532 /out/scratch /scratch
+COPY --from=build /out/ingest /usr/bin/ingest
+COPY configs/sources.yaml /etc/malviz/sources.yaml
+ENV MALVIZ_CONFIG=/etc/malviz/sources.yaml MALVIZ_TEMP=/scratch
+USER 65532:65532
+ENTRYPOINT ["/usr/bin/ingest"]
+CMD ["all"]

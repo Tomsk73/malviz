@@ -1,0 +1,50 @@
+# Local end-to-end stack: docker compose -f deploy/compose.yaml up --build
+# Then: CHAINGUARD_TOKEN=$(chainctl auth token) docker compose -f deploy/compose.yaml run --rm ingest all
+#
+# The web image installs from the registry web/.npmrc names (written by
+# "chainctl auth configure-npm"); the file is handed to the build as a secret.
+services:
+  db:
+    image: cgr.dev/chainguard/postgres:latest
+    environment:
+      POSTGRES_USER: malviz
+      POSTGRES_PASSWORD: malviz
+      POSTGRES_DB: malviz
+    command: ["-c", "shared_buffers=512MB", "-c", "work_mem=128MB", "-c", "maintenance_work_mem=256MB", "-c", "max_wal_size=2GB"]
+    # Parallel queries share their state in /dev/shm; Docker's default of 64 MB
+    # is too little for the fact rebuild.
+    shm_size: 512mb
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "malviz"]
+      interval: 5s
+      retries: 20
+  api:
+    build: { context: .., dockerfile: build/Dockerfile.api }
+    environment:
+      DATABASE_URL: postgres://malviz:malviz@db:5432/malviz?sslmode=disable
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["8081:8080"]
+    networks: { default: { aliases: [malviz-api] } }
+  web:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile.web
+      secrets: [npmrc]
+    depends_on: [api]
+    ports: ["8001:8080"]
+  ingest:
+    build: { context: .., dockerfile: build/Dockerfile.ingest }
+    environment:
+      DATABASE_URL: postgres://malviz:malviz@db:5432/malviz?sslmode=disable
+      # The block list is read with this token. The image has no chainctl.
+      CHAINGUARD_TOKEN: ${CHAINGUARD_TOKEN:-}
+    volumes: [scratch:/scratch]
+    depends_on: { db: { condition: service_healthy } }
+    profiles: [jobs]
+secrets:
+  npmrc:
+    file: ../web/.npmrc
+volumes:
+  pgdata: {}
+  scratch: {}

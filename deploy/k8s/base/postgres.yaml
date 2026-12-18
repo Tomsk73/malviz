@@ -1,0 +1,84 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: malviz-db
+  labels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: db }
+spec:
+  clusterIP: None
+  selector: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: db }
+  ports: [{ name: postgres, port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: malviz-db
+  labels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: db }
+spec:
+  serviceName: malviz-db
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: db }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: db }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: cgr.dev/chainguard/postgres:latest
+          # Everything stored is under two million rows. The fact rebuild sorts
+          # and joins all of it at once, which is what work_mem is sized for.
+          args:
+            - -c
+            - shared_buffers=512MB
+            - -c
+            - work_mem=128MB
+            - -c
+            - maintenance_work_mem=256MB
+            - -c
+            - max_wal_size=2GB
+            - -c
+            - random_page_cost=1.1
+          envFrom:
+            - secretRef: { name: malviz-db }
+          env:
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports: [{ name: postgres, containerPort: 5432 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, malviz] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: [pg_isready, -U, malviz] }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 250m, memory: 1Gi }
+            limits: { memory: 3Gi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: run, mountPath: /var/run/postgresql }
+            # Parallel queries keep the state their workers share in /dev/shm,
+            # and a container gets 64 MB of it unless it is given more. The
+            # fact rebuild and a page of the dashboard both run such queries;
+            # when they outgrow it PostgreSQL fails one of them with "could
+            # not resize shared memory segment". What is used counts toward
+            # the memory limit.
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 512Mi }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 10Gi } }

@@ -1,0 +1,160 @@
+# One-off bootstrap Job (full load) plus scheduled refreshes.
+#
+# The jobs read Chainguard's block list with the token in the Secret
+# malviz-chainguard (key "token"). The Secret is not part of these manifests:
+# it is created out of band (make kind-token, or your secret store), and it is
+# optional here so that a job without it still loads the MAL-ID database,
+# rebuilds the figures and then fails, saying the block list could not be read.
+#
+# Hosts the jobs must reach: codeload.github.com (the MAL-ID database),
+# console-api.enforce.dev (the block list) and raw.githubusercontent.com (the
+# public lists).
+#
+# The bootstrap downloads about 50 MB and makes about 1,100 requests to the
+# block list API, eight at a time: expect 20 to 30 minutes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: malviz-ingest-bootstrap
+  labels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: ingest }
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: ingest }
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: ingest
+          image: malviz-ingest
+          args: [all]
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: malviz-db, key: DATABASE_URL } }
+            - name: CHAINGUARD_TOKEN
+              valueFrom: { secretKeyRef: { name: malviz-chainguard, key: token, optional: true } }
+            - { name: MALVIZ_CONFIG, value: /etc/malviz/sources.yaml }
+            - { name: MALVIZ_TEMP, value: /scratch }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: sources, mountPath: /etc/malviz, readOnly: true }
+            - { name: scratch, mountPath: /scratch }
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            limits: { memory: 2Gi }
+      volumes:
+        - name: sources
+          configMap: { name: malviz-sources }
+        - name: scratch
+          emptyDir: { sizeLimit: 2Gi }
+---
+# Every hour: reload the MAL-ID database (one 50 MB archive) and read the block
+# list rows added since the last load, with a day's overlap, then rebuild the
+# figures. This only adds rows; it cannot see one that has left the list.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: malviz-ingest-sync
+  labels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: ingest }
+spec:
+  schedule: "10 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: ingest }
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 65532
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: ingest
+              image: malviz-ingest
+              args: [sync]
+              env:
+                - name: DATABASE_URL
+                  valueFrom: { secretKeyRef: { name: malviz-db, key: DATABASE_URL } }
+                - name: CHAINGUARD_TOKEN
+                  valueFrom: { secretKeyRef: { name: malviz-chainguard, key: token, optional: true } }
+                - { name: MALVIZ_CONFIG, value: /etc/malviz/sources.yaml }
+                - { name: MALVIZ_TEMP, value: /scratch }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: sources, mountPath: /etc/malviz, readOnly: true }
+                - { name: scratch, mountPath: /scratch }
+              resources:
+                requests: { cpu: 250m, memory: 512Mi }
+                limits: { memory: 2Gi }
+          volumes:
+            - name: sources
+              configMap: { name: malviz-sources }
+            - name: scratch
+              emptyDir: { sizeLimit: 2Gi }
+---
+# Daily: read the whole block list again. This is the only load that notices
+# a row that has left the list, and it checks its count against the list's own.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: malviz-ingest-blocklist
+  labels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: ingest }
+spec:
+  schedule: "40 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels: { app.kubernetes.io/name: malviz, app.kubernetes.io/component: ingest }
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 65532
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: ingest
+              image: malviz-ingest
+              args: [blocklist]
+              env:
+                - name: DATABASE_URL
+                  valueFrom: { secretKeyRef: { name: malviz-db, key: DATABASE_URL } }
+                - name: CHAINGUARD_TOKEN
+                  valueFrom: { secretKeyRef: { name: malviz-chainguard, key: token, optional: true } }
+                - { name: MALVIZ_CONFIG, value: /etc/malviz/sources.yaml }
+                - { name: MALVIZ_TEMP, value: /scratch }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: sources, mountPath: /etc/malviz, readOnly: true }
+                - { name: scratch, mountPath: /scratch }
+              resources:
+                requests: { cpu: 500m, memory: 512Mi }
+                limits: { memory: 2Gi }
+          volumes:
+            - name: sources
+              configMap: { name: malviz-sources }
+            - name: scratch
+              emptyDir: { sizeLimit: 2Gi }

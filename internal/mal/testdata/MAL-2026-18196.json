@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.7.4",
+  "id": "MAL-2026-18196",
+  "published": "2026-10-22T19:24:45Z",
+  "modified": "2026-10-29T14:15:57.206741869Z",
+  "aliases": ["GHSA-hw69-vrvf-87h5"],
+  "summary": "Malicious code in imgdecode (npm)",
+  "affected": [
+    {
+      "package": {"name": "imgdecode", "ecosystem": "npm"},
+      "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}]}],
+      "versions": ["1.0.1", "1.0.0", "1.0.2", "1.0.3"]
+    }
+  ],
+  "references": [
+    {"type": "ADVISORY", "url": "https://github.com/advisories/GHSA-hw69-vrvf-87h5"},
+    {"type": "PACKAGE", "url": "https://www.npmjs.com/package/imgdecode/v/1.0.0"},
+    {"type": "WEB", "url": "https://socket.dev/blog/example-campaign"}
+  ],
+  "database_specific": {
+    "malicious-packages-origins": [
+      {
+        "id": "GHSA-hw69-vrvf-87h5",
+        "import_time": "2026-10-22T20:25:48.910471642Z",
+        "modified_time": "2026-10-22T19:24:46Z",
+        "source": "ghsa-malware",
+        "versions": ["1.0.1"]
+      },
+      {
+        "id": "GHSA-hw69-vrvf-87h5",
+        "import_time": "2026-10-22T21:24:04.303043661Z",
+        "modified_time": "2026-10-22T20:42:07Z",
+        "source": "ghsa-malware",
+        "versions": ["1.0.0", "1.0.2", "1.0.1"]
+      },
+      {
+        "id": "IN-MAL-2026-021934",
+        "import_time": "2026-10-29T13:37:17.189054241Z",
+        "modified_time": "2026-10-29T13:26:59Z",
+        "source": "amazon-inspector",
+        "versions": ["1.0.0"]
+      },
+      {
+        "id": "IN-MAL-2026-021941",
+        "import_time": "2026-10-29T13:37:17.414520997Z",
+        "modified_time": "2026-10-29T13:27:58Z",
+        "source": "amazon-inspector",
+        "versions": ["1.0.3"]
+      }
+    ]
+  },
+  "credits": [
+    {"name": "Amazon Inspector", "contact": ["inspector-research@amazon.com"], "type": "FINDER"},
+    {"name": "Socket Threat Research Team", "type": "FINDER"}
+  ]
+}

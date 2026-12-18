@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.7.4",
+  "id": "MAL-2026-15642",
+  "published": "2026-08-31T17:28:09Z",
+  "modified": "2026-08-31T18:45:10.583164246Z",
+  "aliases": ["GHSA-p684-v3gf-5wj2"],
+  "summary": "Malicious code in @baipiaodajun/podman_env (npm)",
+  "details": "Any computer that has this package installed or running should be considered fully compromised.",
+  "affected": [
+    {
+      "package": {"name": "@baipiaodajun/podman_env", "ecosystem": "npm"},
+      "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}]}]
+    }
+  ],
+  "references": [
+    {"type": "ADVISORY", "url": "https://github.com/advisories/GHSA-p684-v3gf-5wj2"}
+  ],
+  "database_specific": {
+    "malicious-packages-origins": [
+      {
+        "id": "GHSA-p684-v3gf-5wj2",
+        "import_time": "2026-08-31T18:30:38.165628194Z",
+        "modified_time": "2026-08-31T17:28:10Z",
+        "ranges": [{"events": [{"introduced": "0"}], "type": "SEMVER"}],
+        "sha256": "7a3511ea2cf04c3094ed5559b5c23d0ebdf37d2100b904a3a37deaa0375ddab8",
+        "source": "ghsa-malware"
+      }
+    ]
+  }
+}
