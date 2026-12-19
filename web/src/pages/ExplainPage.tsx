@@ -9,9 +9,9 @@ import { Left, Route, RouteLink, leftPage } from '../route'
 const contents: { id: TopicId; sub?: TopicId[] }[] = [
   { id: 'compared' },
   { id: 'counting' },
+  { id: 'beyond', sub: ['wait', 'signals', 'classes'] },
   { id: 'blocked' },
   { id: 'time-to-block', sub: ['live', 'ahead'] },
-  { id: 'beyond', sub: ['classes'] },
   { id: 'unblocked' },
   { id: 'reports' },
   { id: 'list', sub: ['removed'] },
@@ -135,17 +135,19 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
         <div className="explain-body">
           <Entry id="compared" where={{ overview: 'hero-h' }}>
             <p>
-              Two public records of malicious packages are set side by side. The <b>MAL-ID database</b> is the OpenSSF Malicious Packages repository: reports with
-              MAL- identifiers, contributed by several sources, each saying which package and which versions are malicious. The <b>block list</b> is the global
-              list of versions and packages that Chainguard Libraries refuses to serve to anyone.
+              These pages measure how well Chainguard Libraries protects against malicious packages, by setting two records side by side. The <b>block list</b> is
+              the global list of versions and packages that Chainguard Libraries refuses to serve to anyone. The <b>MAL-ID database</b> is the OpenSSF Malicious
+              Packages repository, the public record of malicious packages: reports contributed by several sources, each with a MAL- identifier, each saying
+              which package and which versions are malicious.
             </p>
             <p>
-              The overview starts from the database and asks, of every report, whether the block list has what it reports, and when it first did. The block list
-              page starts from the list and asks where its entries came from and whether the database has them.
+              The overview asks two things of the comparison. First, what Chainguard blocks that the database has no MAL-ID for, and how long a MAL-ID takes
+              to follow where one does. Second, of what the database does report, how much the block list has and how soon it had it. The block list page
+              describes the list on its own: its size, where its entries came from and what was added each month.
             </p>
             <p>
-              No vendor’s product is measured. Socket, Sonatype and JFrog appear only where a report of the database names them, and through one list JFrog
-              published itself. See <See id="reporters" /> and <See id="limits" />.
+              The comparison is with the MAL-ID database alone. No other vendor’s product is measured. Socket, Sonatype and JFrog appear only where a report of
+              the database names them, and through one list JFrog published itself. See <See id="reporters" /> and <See id="limits" />.
             </p>
           </Entry>
 
@@ -172,7 +174,7 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
             <dl>
               <dt>Date range</dt>
               <dd>
-                Read against a report by its date (see “From publication” below), and against the block list by the time an entry was added. Figures that
+                Read against a report by its date (see “By publication date” below), and against the block list by the time an entry was added. Figures that
                 describe the present state, such as <See id="unblocked" /> and the size of the list, say that the range does not apply to them.
               </dd>
               <dt>Ecosystem</dt>
@@ -190,13 +192,96 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
                 What is counted. By report, each report counts once per package, and is blocked only when everything it names is. By version, each version a
                 report names counts on its own, at the time it was first reported; a report about all versions counts once.
               </dd>
-              <dt>From publication or From database entry</dt>
+              <dt>By publication date or By database entry</dt>
               <dd>
-                The moment a report is dated by, and that time to block is measured from. Publication is the date the report itself carries, which for a report
-                taken over from another source is that source’s date and can be earlier than its arrival in the database. Database entry is when the database first
-                took the report in. Publication is the default and the stricter of the two: it gives the block list less time.
+                The moment a report is dated by: the end of the wait for a MAL-ID, and the start of time to block. Publication is the date the report itself
+                carries, which for a report taken over from another source is that source’s date and can be earlier than its arrival in the database. Database
+                entry is when the database first took the report in, and so when its MAL-ID came to exist. Publication is the default and the stricter of
+                the two: it gives Chainguard the shorter head start and the block list less time.
               </dd>
             </dl>
+          </Entry>
+
+          <Entry id="beyond" where={{ overview: 'beyond-h' }}>
+            <p>
+              An entry of the block list <b>has a MAL-ID</b> when a report of the database that is not withdrawn covers that version or package, by name
+              and version or by the MAL-ID its row names, or when a row imported from the database is there for it. Every entry added in the date range
+              is then one of four things.
+            </p>
+            <dl>
+              <dt>Still no MAL-ID</dt>
+              <dd>The database has no report for it to this day. Chainguard blocks it, and the public record does not say it is malicious.</dd>
+              <dt>MAL-ID assigned after the block</dt>
+              <dd>The database reports it, and its first report is dated after Chainguard began blocking it.</dd>
+              <dt>MAL-ID was there first</dt>
+              <dd>
+                The first report is dated before the block, or at the same moment. An entry first put on the list by an import from the database also
+                counts here whatever date its report now carries: the import shows the report existed.
+              </dd>
+              <dt>Only a withdrawn MAL-ID</dt>
+              <dd>The only report for it has since been withdrawn. It has no MAL-ID now, but it was blocked because it had one, so it is counted apart.</dd>
+            </dl>
+            <p>
+              The first two together are what Chainguard blocked before any MAL-ID existed, and they are what the headline and the charts count. Each is
+              filed under the month Chainguard began blocking it: the time of the earliest row the list has for it, from any source. Most are on the
+              list by Chainguard’s own verdict, and the headline says what share. The rest were put there by another public source or a registry
+              takedown that came before the database’s report.
+            </p>
+            <p>
+              These figures follow the class filter, which starts on malware. The line under the charts gives every class side by side; see{' '}
+              <See id="classes" /> for why greyware is kept out of the headline.
+            </p>
+
+            <Part id="wait" where={{ overview: 'wait-h' }} />
+            <p>
+              The wait is the time from the moment Chainguard began blocking an entry to the database’s first report of it. It is known only for the
+              entries that have been reported since. The first chart shows how those waits are spread, and the headline gives their median and the wait
+              that one in ten exceeded.
+            </p>
+            <p>
+              The entries still without a MAL-ID have no wait yet, only a time blocked so far, which the second chart shows. The two charts belong
+              together. The waits that have ended are bound to be the shorter ones, since an entry blocked last week cannot yet have waited a month.
+              The median is therefore the median of the reports that have come, not a forecast for the entries still waiting.
+            </p>
+            <p>
+              Which date a report carries matters here. Its publication date is the one the report itself gives, which for a report taken over from
+              another source is that source’s date and can be before the report reached the database. The day the database took the report in is when
+              its MAL-ID came to exist. The page uses the publication date unless “By database entry” is selected: it is usually the earlier of
+              the two, so it gives Chainguard the shorter head start. The line under the charts gives the figures the other way.
+            </p>
+
+            <Part id="signals" where={{ overview: 'signals-h', chainguard: 'signals-h' }} />
+            <p>
+              Signals are the reasons Chainguard’s analysis records on a verdict, such as a malicious install script, data exfiltration or an obfuscated
+              payload. A verdict usually carries several and counts under each, so the bars add up to more than the number of verdicts. Some signals
+              describe how a package was published and not what it does, such as a release with no trusted provenance: they accompany a verdict and
+              would not make one alone.
+            </p>
+            <p>
+              On the overview the chart is limited to Chainguard’s own verdicts on what had no MAL-ID when it was blocked. On the block list page it
+              covers every verdict of Chainguard’s own in the date range.
+            </p>
+
+            <Part id="classes" where={{ chainguard: 'added-h' }} />
+            <p>
+              A row of the list does not say what the entry is, so it is read from the row. An entry is <b>greyware</b> when its description or one of
+              its signals says so: unwanted but not harmful, such as spam packages. It is <b>malware</b> when its row names a report or is publicly
+              confirmed, which covers what was imported from the database and from other public sources. A row of Chainguard’s own is malware when its
+              description records a decision to block, and <b>unclassified</b> otherwise, whatever its signals. A registry’s takedown or quarantine
+              with nothing more is unclassified too: it says the registry acted, not what the package is. An entry flagged by several rows takes the
+              gravest class among them.
+            </p>
+            <p>
+              This reading gives the same counts of packages as the block list’s own statistics, which was checked for npm. One consequence is worth
+              knowing: verdicts Chainguard made before September 2026 record no decision in the list, so what they blocked is unclassified unless a
+              public source confirmed it, and is left out while the class filter is on malware. The malware figures for those months are low for
+              that reason.
+            </p>
+            <p>
+              The class filter applies to every figure about the block list, the headline included. The database’s reports are all malware, and it
+              does not collect greyware, so a greyware entry has no MAL-ID to wait for. Counting it as blocked ahead of the database would say
+              nothing, which is why the filter starts on malware.
+            </p>
           </Entry>
 
           <Entry id="blocked" where={{ overview: 'coverage-h' }}>
@@ -229,14 +314,21 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
               negative time would only flatter it. The median and the 90th percentile describe the blocks that followed their report.
             </p>
             <p>
-              The bars split each band by what put the package on the list first: a verdict of Chainguard’s own, an import from the database, or a registry
-              takedown. An import normally follows the report it was imported from. It can precede it where the report carries a publication date later than
-              its arrival, or where the row came from the source that reads the database’s repository before a report is given its ID.
+              The bars split each band by what put the package on the list first: a verdict of Chainguard’s own, an import from the database, a registry
+              takedown or another source. An import normally follows the report it was imported from. It can precede it where the report carries a
+              publication date later than its arrival, or where the row came from the source that reads the database’s repository before a report is
+              given its ID.
+            </p>
+            <p>
+              Which came first is not always on record. When several sources flag one version, their rows nearly always carry one time, the version’s
+              own, so the times do not say which source was there first. A public source is then taken to have been: the database, where its report had
+              arrived by that time, and otherwise another public source or the registry. Chainguard’s own verdict is counted as first where it stands
+              alone at the earliest time, or beside a report the database did not yet hold. Its share is therefore a floor.
             </p>
 
             <Part id="live" where={{ chainguard: 'ecosystems-h' }} />
             <p>
-              The block list began in May 2026, and each ecosystem’s list was first filled by importing the reports the database already had. Those rows carry
+              The block list began in late April 2026, and each ecosystem’s list was first filled by importing the reports the database already had. Those rows carry
               the time of the import. Measured against a report from 2023, that would read as a time to block of three years, and against a report from the
               week before, as a week; neither is a detection time.
             </p>
@@ -250,50 +342,18 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
                 {served.map(e => <li key={e.ecosystem}><b>{e.ecosystem}</b>: {e.live_from ? <>live from {date(e.live_from)}, {liveHow[e.live_source] ?? e.live_source}</> : 'no day set'}.</li>)}
               </ul>
             )}
-            <p>Reports published before that day still count as blocked or not. They are only left out of the timing, and the headline says how many.</p>
+            <p>Reports published before that day still count as blocked or not. They are only left out of the timing, and the line under the charts says how many.</p>
 
-            <Part id="ahead" where={{ overview: 'lead-h' }} />
+            <Part id="ahead" where={{ overview: 'lag-h' }} />
             <p>
-              A timed report whose package was on the list before the report was published. The lead is the time from that first block to the report. The
-              chart says how many of these blocks were verdicts of Chainguard’s own. One that is not comes from a row dated before the report’s own
-              publication date, which happens when a report is published with a later date than its arrival.
+              A timed report whose package was on the list before the report was published. It is the event the first part of the overview counts, seen
+              from the database’s side: by report, not by entry of the list, and only for reports published since their ecosystem’s list went live.
+              The lead is the time from that first block to the report, and the first bar of the chart splits these reports by what put the package
+              on the list.
             </p>
             <p>
               Measured from publication, a lead can be overstated where a reporter dates a report later than it was known; measured from database entry, it is
               the lead over the moment anyone could have imported it.
-            </p>
-          </Entry>
-
-          <Entry id="beyond" where={{ overview: 'beyond-h', chainguard: 'beyond-h' }}>
-            <p>
-              An entry of the block list is <b>in the database</b> when a report that is not withdrawn covers that version or package, by name and version or
-              by the MAL-ID its row names, or when a row imported from the database is there for it. Everything else is beyond the database: Chainguard blocks
-              it and no public report says why.
-            </p>
-            <p>
-              The first chart counts those entries by the month they were added, split by class, whatever the class filter says. The second follows Chainguard’s
-              own verdicts by the month they were made:
-            </p>
-            <dl>
-              <dt>Never reported</dt>
-              <dd>The database has no report for it.</dd>
-              <dt>Reported later</dt>
-              <dd>The database reported it after Chainguard’s verdict. The median says how long after.</dd>
-              <dt>Already reported</dt>
-              <dd>The database had it first, or at the same moment.</dd>
-            </dl>
-
-            <Part id="classes" where={{ chainguard: 'signals-h' }} />
-            <p>
-              The list does not say what an entry is, so malviz reads it from the row. An entry is <b>greyware</b> when its description or one of its signals
-              says so: unwanted but not harmful, such as spam packages. It is <b>malware</b> when its row names a report, when a signal says so, when it came
-              from the database or a registry takedown, or when it carries any specific signal. A row of Chainguard’s own with only generic signals is
-              <b> unclassified</b>. An entry flagged by several rows takes the gravest class among them.
-            </p>
-            <p>
-              The class filter applies to figures about the block list. The comparison with the database is not affected: its reports are all malware, and
-              greyware has no public counterpart to compare with. Signals are the reasons Chainguard’s analysis gives for a verdict; an entry with several
-              counts under each.
             </p>
           </Entry>
 
@@ -325,7 +385,7 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
             <p>
               The block list is read from the Chainguard platform API as rows: a package, a version or the whole package, the source that flagged it, the time
               it was added, the MAL-ID it rests on if any, and the signals behind it. A version that Chainguard caught itself and that the database later
-              reported has two rows, each with its own time.
+              reported has a row for each. The rows of one version nearly always carry the same time, the time the version was first blocked.
             </p>
             <dl>
               {of('block_source').map(s => (
@@ -370,7 +430,7 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
             ))}
             <p>
               It names packages without versions, so a package counts as in the database when any report covers it, and as on the block list when anything
-              of it is blocked. It ends before the block list began, so no time can be compared; and it holds only what that vendor’s researchers disclosed,
+              of it is blocked. It ends before any ecosystem’s block list went live, so no time can be compared; and it holds only what that vendor’s researchers disclosed,
               which is far less than what a product blocks.
             </p>
           </Entry>
@@ -385,7 +445,12 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
               <dt>Reports</dt>
               <dd>Reports of the database with what the block list has for each. Open one for the report in full: who contributed it and when, each package it covers, and every row of the list for those packages.</dd>
               <dt>Block list entries</dt>
-              <dd>Each version or whole package on the list once, with the sources that flagged it and the report behind it, if any. Open one for the package in full.</dd>
+              <dd>
+                Each version or whole package on the list once, with the sources that flagged it and its MAL-ID, if it has one. The overview opens on these.
+                “Report came” says how the database’s first report stands to the block: how long after it, how long before it, or “report first” where the
+                list took the entry from the database. It is empty where there is no MAL-ID. The list can be narrowed to any of the states
+                under <See id="beyond" />, and sorted by the wait. Open an entry for the package in full.
+              </dd>
               <dt>Entries that left the list</dt>
               <dd>Rows found gone at a full load. See <See id="removed" />.</dd>
             </dl>
@@ -446,7 +511,7 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
           <Entry id="limits">
             <ul>
               <li>
-                <b>The block list has history from May 2026 only.</b> Nothing about earlier detection can be read from it, and what was imported in bulk
+                <b>The block list has history from late April 2026 only.</b> Nothing about earlier detection can be read from it, and what was imported in bulk
                 since then carries the time of the import. Time to block leaves those out, which also means it rests on the recent months alone.
               </li>
               <li>
@@ -454,8 +519,17 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
                 or was refused.
               </li>
               <li>
-                <b>Greyware has no public counterpart.</b> Much of what Chainguard adds on its own verdict is greyware, which the database does not collect, so
-                “beyond the database” is not a measure of what others miss. The block list page shows the split.
+                <b>No MAL-ID does not mean unknown to everyone.</b> The MAL-ID database is one public record. A package it has no report for can still be
+                known elsewhere: to its registry, in a vendor’s own feed or in a researcher’s post. The figures say what the database lacks, not what
+                every other tool misses.
+              </li>
+              <li>
+                <b>The wait for a MAL-ID is known only where one has come.</b> The median describes the reports that followed a block. The entries
+                still waiting are shown beside it and are not in it, and the ones blocked most recently can only have had a short wait so far.
+              </li>
+              <li>
+                <b>Greyware has no public counterpart.</b> Much of what Chainguard adds on its own verdict is greyware, which the database does not collect.
+                The headline therefore counts malware alone, and the line under its charts gives the other classes side by side.
               </li>
               <li>
                 <b>A vendor named in a report is not that vendor’s product.</b> It says who found or wrote about a package. What Socket, Sonatype Nexus or JFrog
@@ -463,7 +537,7 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
               </li>
               <li>
                 <b>JFrog’s public list is narrow and closed.</b> It names packages without versions, holds only what JFrog’s researchers disclosed, and ends
-                before the block list began.
+                before any ecosystem’s block list went live.
               </li>
               <li>
                 <b>The database’s dates are its reporters’ dates.</b> A report can be dated before it reached the database or after the package was known.

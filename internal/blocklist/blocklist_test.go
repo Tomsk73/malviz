@@ -55,20 +55,43 @@ func TestParsePage(t *testing.T) {
 	}
 }
 
+// The classes follow the package counts the API's own statistics give: see Classify.
 func TestClassify(t *testing.T) {
 	for _, c := range []struct {
 		source, ref, desc string
 		signals           []string
 		want              string
 	}{
-		{"chainguard", "", "decider-authored greyware block", []string{"Embedded binary in source"}, "greyware"},
+		// Greyware says so, in its description or in a signal.
+		{"chainguard", "", "decider-authored greyware block via ?upsert_blocklist qualifier", []string{"Embedded binary in source"}, "greyware"},
+		{"chainguard", "", "operator-initiated greyware block via ?upsert_blocklist qualifier", nil, "greyware"},
+		{"chainguard", "", "decider-authored block via ?upsert_blocklist qualifier", []string{"Detected as greyware", "Data exfiltration"}, "greyware"},
 		{"chainguard", "", "", []string{"Detected as Grayware"}, "greyware"},
+
+		// A report, or a public confirmation, is malware whatever the source.
 		{"osv", "MAL-2026-1", "", nil, "malware"},
 		{"ossf-commits", "", "OSV: ", []string{"Publicly confirmed malware"}, "malware"},
-		{"npm-registry-takedown", "", "Taken down by npm (security holder)", nil, "malware"},
-		{"chainguard", "", "Blocked by Chainguard Sentinel", []string{"Malicious install script", "Declares install scripts"}, "malware"},
-		{"chainguard", "", "operator-initiated block", []string{"Blocked by Chainguard"}, "unclassified"},
+		{"ossf-commits", "", "", nil, "malware"},
+		{"Datadog", "", "Blocked by Chainguard Sentinel (Datadog malicious-packages dataset)", []string{"Publicly confirmed malware"}, "malware"},
+		{"ghsa", "", "Blocked by Chainguard Sentinel", []string{"Publicly confirmed malware"}, "malware"},
+		{"npm-registry-takedown", "MAL-2026-2", "", []string{"Removed by the public registry"}, "malware"},
+
+		// A registry's own action says the registry acted, not what the package is.
+		{"npm-registry-takedown", "", "Taken down by npm (security holder)", []string{"Removed by the public registry"}, "unclassified"},
+		{"npm-registry-takedown", "", "Taken down by npm (security holder)", nil, "unclassified"},
+		{"pypi-quarantine", "", "Quarantined by PyPI (PEP 792 project status)", []string{"Blocked by Chainguard"}, "unclassified"},
+
+		// A row of Chainguard's own is malware when its description records a decision to block,
+		{"chainguard", "", "decider-authored block via ?upsert_blocklist qualifier", []string{"Malicious install script", "Data exfiltration"}, "malware"},
+		{"chainguard", "", "decider-authored block via ?upsert_blocklist qualifier", []string{"No trusted provenance or signed release"}, "malware"},
+		{"chainguard", "", "operator-initiated block via ?upsert_blocklist qualifier", []string{"Blocked by Chainguard"}, "malware"},
+		{"manual", "", "Manually blocked via cg", []string{"Blocked by Chainguard"}, "malware"},
+		// and unclassified otherwise, whatever its signals say: the earlier pipeline recorded none.
+		{"chainguard", "", "Blocked by Chainguard Sentinel", []string{"Malicious install script", "Data exfiltration", "Linked to known malware"}, "unclassified"},
+		{"chainguard", "", "Blocked by Chainguard Sentinel", []string{"Removed by the public registry", "Published with a legacy token (not OIDC)"}, "unclassified"},
+		{"chainguard", "", "OSV: ", []string{"Detected by Chainguard analysis"}, "unclassified"},
 		{"chainguard", "", "", []string{"No trusted provenance or signed release"}, "unclassified"},
+		{"manual", "", "Part of Hardhat typosquat campaign.", []string{"Blocked by Chainguard"}, "unclassified"},
 		{"manual", "", "", nil, "unclassified"},
 	} {
 		if got := Classify(c.source, c.ref, c.signals, c.desc); got != c.want {
@@ -193,6 +216,51 @@ func TestFetchReadsEveryRowOnce(t *testing.T) {
 	}
 	if st.Synced.IsZero() {
 		t.Error("synced not kept")
+	}
+}
+
+// A range that starts years before the list's first row, which is what a
+// full load reads when it finds rows older than its configured start, is
+// still read whole: the empty years cost a few requests and lose nothing.
+func TestFetchFromLongBeforeTheFirstRow(t *testing.T) {
+	first := time.Date(2026, 4, 22, 9, 0, 0, 0, time.UTC)
+	var rows []item
+	for n := 0; n < 7000; n++ { // an hour apart, over about 290 days
+		rows = append(rows, item{PackageName: fmt.Sprintf("pkg-%05d", n), Version: "1.0.0", Scope: "MALWARE_SCOPE_VERSION",
+			MalID: "MAL-2026-1", Source: "osv", BlockedAt: first.Add(time.Duration(n) * time.Hour).Format(time.RFC3339Nano), Ecosystem: "PyPI"})
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].BlockedAt > rows[j].BlockedAt })
+
+	api := &fakeAPI{rows: rows}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+
+	c := &Client{API: srv.URL, Workers: 6, Token: func(context.Context, bool) (string, error) { return "ok", nil }}
+	var mu sync.Mutex
+	seen := map[string]int{}
+	floor := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	st, err := c.Fetch(context.Background(), floor, first.Add(300*24*time.Hour), func(es []Entry) error {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, e := range es {
+			seen[e.Key]++
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Rows != 7000 || len(seen) != 7000 {
+		t.Fatalf("rows = %d, distinct = %d, want 7000", st.Rows, len(seen))
+	}
+	for k, v := range seen {
+		if v != 1 {
+			t.Fatalf("%s read %d times", k, v)
+		}
+	}
+	// 14 pages of rows; the empty years add one request for each empty span.
+	if st.Requests > 120 {
+		t.Errorf("requests = %d", st.Requests)
 	}
 }
 

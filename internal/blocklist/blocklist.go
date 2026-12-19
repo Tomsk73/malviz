@@ -5,9 +5,11 @@
 // The list is served by the platform API's Malware.ListBlockList
 // (chainguard.dev/sdk, proto/platform/libraries/v1), over REST at
 // /libraries/v1/malware/blocklist. Without deduplicate_results it has one
-// row per source that flagged a coordinate, each with its own time: a
-// version Chainguard caught itself and that the MAL-ID database listed later
-// has a row for each.
+// row per source that flagged a coordinate: a version Chainguard caught
+// itself and that the MAL-ID database listed later has a row for each. The
+// rows of one coordinate nearly always carry the same time (94% of those
+// with several sources, 18 December 2026), the time it was first blocked,
+// so the times do not say which source was there first.
 package blocklist
 
 import (
@@ -16,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -161,55 +164,59 @@ func refID(s string) string {
 	return malID.FindString(s)
 }
 
-var (
-	greyware = regexp.MustCompile(`(?i)gr[ae]yware`)
-	malware  = regexp.MustCompile(`(?i)malware`)
+var greyware = regexp.MustCompile(`(?i)gr[ae]yware`)
+
+// Signals the class is read from.
+const (
+	// publiclyConfirmed is on rows imported from a public source of reports.
+	publiclyConfirmed = "Publicly confirmed malware"
+	// removedByRegistry is the signal of a registry's own action.
+	removedByRegistry = "Removed by the public registry"
 )
 
-// generic are signals that say a row exists or describe how the package was
-// published, without saying what it does.
-var generic = map[string]bool{
-	"Blocked by Chainguard":                    true,
-	"No trusted provenance or signed release":  true,
-	"Published with a legacy token (not OIDC)": true,
-	"Declares install scripts":                 true,
+// decided are the ways a description opens when the row records a decision
+// to block: by Chainguard's decider, by an operator, or by hand. A row of
+// Chainguard's own that opens otherwise (the earlier pipeline's "Blocked by
+// Chainguard Sentinel", or nothing) records no decision.
+var decided = []string{"decider-authored block", "operator-initiated block", "Manually blocked"}
+
+// registryAction reports whether a row records a registry's own action: a
+// takedown or a quarantine. It says the registry acted, not what the package
+// is.
+func registryAction(source string, signals []string) bool {
+	return strings.Contains(source, "takedown") || strings.Contains(source, "quarantine") || slices.Contains(signals, removedByRegistry)
 }
 
-// Classify reads a row's class from what the API returns for it. The list
-// API does not state the class, so this is malviz's reading:
+// Classify reads a row's class from what the API returns for it. A row of
+// the list does not state its class; the API's statistics count packages by
+// class, and this reading was made to give the same counts (npm, 18 December
+// 2026: within 6 packages of 252,628):
 //
-//   - greyware, when a signal or the description says so;
-//   - malware, when the row names a MAL-ID, a signal says malware, the row
-//     came from outside Chainguard's own analysis (a database import, a
-//     registry takedown), or it carries a signal about what the package does;
-//   - unclassified otherwise: a row of Chainguard's own with nothing but
-//     generic signals.
+//   - greyware, when the description or a signal says so;
+//   - malware, when the row names a MAL-ID or is publicly confirmed;
+//   - for a row of Chainguard's own: malware when its description records a
+//     decision to block, and unclassified otherwise, whatever its signals;
+//   - for a row from elsewhere: unclassified when it is a registry's
+//     takedown or quarantine with nothing more, and malware otherwise.
 func Classify(source, ref string, signals []string, description string) string {
-	if greyware.MatchString(description) {
+	if greyware.MatchString(description) || slices.ContainsFunc(signals, greyware.MatchString) {
 		return "greyware"
 	}
-	for _, s := range signals {
-		if greyware.MatchString(s) {
-			return "greyware"
-		}
-	}
-	if ref != "" {
+	if ref != "" || slices.Contains(signals, publiclyConfirmed) {
 		return "malware"
 	}
-	for _, s := range signals {
-		if malware.MatchString(s) {
-			return "malware"
+	if source == "chainguard" || source == "manual" || source == "" {
+		for _, d := range decided {
+			if strings.HasPrefix(description, d) {
+				return "malware"
+			}
 		}
+		return "unclassified"
 	}
-	if source != "chainguard" && source != "manual" && source != "" {
-		return "malware"
+	if registryAction(source, signals) {
+		return "unclassified"
 	}
-	for _, s := range signals {
-		if !generic[s] {
-			return "malware"
-		}
-	}
-	return "unclassified"
+	return "malware"
 }
 
 // Decode reads rows from a file: API responses one after another, or rows

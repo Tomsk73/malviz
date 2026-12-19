@@ -9,7 +9,13 @@ COPY --chown=node:node web/package.json web/package-lock.json ./
 # The registry and the token for it are in web/.npmrc, which
 # "chainctl auth configure-npm" writes. It is handed to this step as a secret
 # (docker build --secret id=npmrc,src=web/.npmrc) and is in no layer of the
-# image; .dockerignore keeps it out of the build context too.
+# image; .dockerignore keeps it out of the build context too. If this step
+# fails with E401, that token has run out (it lasts an hour): "make npm-auth"
+# renews it, and "make images" does so before it builds.
+#
+# The lockfile holds no tarball addresses ("resolved"), so npm asks that
+# registry for each one. If this step fails with EALLOWREMOTE, addresses have
+# been written back into the lockfile: see "Dependencies" in README.md.
 RUN --mount=type=secret,id=npmrc,target=/app/.npmrc,mode=0444,required=false npm ci --no-audit --no-fund
 COPY --chown=node:node web/ ./
 RUN npm run build

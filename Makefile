@@ -8,9 +8,19 @@ KIND_CLUSTER ?= malviz
 KIND_CONTEXT ?= kind-$(KIND_CLUSTER)
 KUBECTL = kubectl --context $(KIND_CONTEXT)
 
+# The lockfile keeps versions and integrity hashes but no tarball addresses:
+# npm asks the registry web/.npmrc names where each package is. Addresses in
+# it would tie it to one registry, and npm 12 (in the web image) refuses the
+# ones Chainguard Libraries gives for packages it passes on from upstream
+# (EALLOWREMOTE). Every npm command run from here writes it that way.
+export npm_config_omit_lockfile_registry_resolved = true
+
 # The web image installs from the registry that web/.npmrc names (written by
 # "chainctl auth configure-npm"). The file holds a token, so it is handed to
-# the build as a secret and is in no layer of the image.
+# the build as a secret and is in no layer of the image. The token is the one
+# of your Chainguard login and lasts an hour at most, so every target that
+# installs from the registry renews it first, if the registry refuses it
+# (hack/npm-auth.sh).
 comma := ,
 NPMRC_SECRET = $(if $(wildcard web/.npmrc),--secret id=npmrc$(comma)src=web/.npmrc)
 # The Go images download modules from $(GOPROXY) when it is set. NETRC names
@@ -18,7 +28,7 @@ NPMRC_SECRET = $(if $(wildcard web/.npmrc),--secret id=npmrc$(comma)src=web/.npm
 GO_BUILD_ARGS = $(if $(GOPROXY),--build-arg GOPROXY=$(GOPROXY)) $(if $(GONOSUMDB),--build-arg GONOSUMDB=$(GONOSUMDB)) \
   $(if $(NETRC),--secret id=netrc$(comma)src=$(NETRC))
 
-.PHONY: build test run-api run-web db-up db-down ingest-all ingest-mal ingest-blocklist ingest-sync ingest-public \
+.PHONY: build test npm-auth run-api run-web db-up db-down ingest-all ingest-mal ingest-blocklist ingest-sync ingest-public \
   reclassify aggregate images manifests kind-up kind-load kind-token kind-sync kind-deploy kind-redeploy kind-redeploy-api \
   kind-redeploy-web kind-down
 
@@ -34,7 +44,18 @@ test: web/node_modules/.package-lock.json ## Unit tests and type-check the front
 # The frontend toolchain, installed from the lockfile on a fresh checkout and
 # again whenever the lockfile changes.
 web/node_modules/.package-lock.json: web/package-lock.json
+	@hack/npm-auth.sh
 	cd web && npm ci --no-audit --no-fund
+
+# The lockfile itself, which the web image and "npm ci" both need. It is
+# committed, so this runs only where there is none yet; it resolves from the
+# registry web/.npmrc names and installs nothing.
+web/package-lock.json:
+	@hack/npm-auth.sh
+	cd web && npm install --package-lock-only --no-audit --no-fund
+
+npm-auth:         ## Renew the Chainguard Libraries token in web/.npmrc, if the registry no longer accepts it
+	@hack/npm-auth.sh
 
 db-up:            ## Start a local PostgreSQL (Chainguard image) on :5434
 	docker run -d --name malviz-pg -e POSTGRES_PASSWORD=malviz -e POSTGRES_USER=malviz -e POSTGRES_DB=malviz \
@@ -48,7 +69,7 @@ db-down:          ## Stop and remove the local PostgreSQL container (data volume
 run-api: build    ## Run the API on :8081 against DATABASE_URL
 	./bin/api -addr :8081
 
-run-web:          ## Run the Vite dev server on :5174 (proxies /api to :8081)
+run-web: npm-auth ## Run the Vite dev server on :5174 (proxies /api to :8081)
 	cd web && npm install && npm run dev
 
 # The block list is read with your own Chainguard login (chainctl auth token),
@@ -68,13 +89,13 @@ ingest-sync: build ## The MAL-ID database, and the block list rows added since t
 ingest-public: build ## Load the public lists
 	./bin/ingest public $(LISTS)
 
-reclassify: build ## Read every stored block's class again from its signals, then aggregate
+reclassify: build ## Read every stored block's class again from what its row says, then aggregate
 	./bin/ingest reclassify
 
 aggregate: build  ## Rebuild derived tables only
 	./bin/ingest aggregate
 
-images:           ## Build the three container images (tag: $(TAG))
+images: npm-auth web/package-lock.json ## Build the three container images (tag: $(TAG))
 	docker build -f build/Dockerfile.api    $(GO_BUILD_ARGS) -t malviz-api:$(TAG) .
 	docker build -f build/Dockerfile.ingest $(GO_BUILD_ARGS) -t malviz-ingest:$(TAG) .
 	docker build -f build/Dockerfile.web    $(NPMRC_SECRET)  -t malviz-web:$(TAG) .
@@ -123,7 +144,7 @@ kind-redeploy-api: ## Rebuild, load and restart the API alone
 	$(KUBECTL) -n malviz rollout restart deployment/malviz-api
 	$(KUBECTL) -n malviz rollout status deployment/malviz-api --timeout=180s
 
-kind-redeploy-web: ## Rebuild, load and restart the web front end alone
+kind-redeploy-web: npm-auth web/package-lock.json ## Rebuild, load and restart the web front end alone
 	docker build -f build/Dockerfile.web $(NPMRC_SECRET) -t malviz-web:$(TAG) .
 	kind load docker-image malviz-web:$(TAG) --name $(KIND_CLUSTER)
 	$(KUBECTL) -n malviz rollout restart deployment/malviz-web

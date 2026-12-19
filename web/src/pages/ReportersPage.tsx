@@ -147,7 +147,7 @@ function Lists({ meta, data, loading }: { meta: Meta; data: Reporters | null; lo
       </div>
       {sources.map(s => (
         <p key={s.id} className="rank-foot">
-          <b>{s.name}.</b> {s.notes}{typeof s.rules.frozen === 'string' && s.rules.frozen && <> Its last entry is from {day(s.rules.frozen)}, before the block list began, so there is no time to compare: only whether a package it names is reported and blocked today.</>}
+          <b>{s.name}.</b> {s.notes}{typeof s.rules.frozen === 'string' && s.rules.frozen && <> Its last entry is from {day(s.rules.frozen)}, before any ecosystem’s block list went live, so there is no time to compare: only whether a package it names is reported and blocked today.</>}
         </p>
       ))}
     </Section>

@@ -18,6 +18,8 @@ export function ListSummary({ f, s, onDrill }: { f: Filters; s: Loaded<BlocksSum
   const removed = s.data?.removed
   // Everything below is the list as it is now, whatever the date range.
   const all = { anyDate: true } as const
+  // An entry that rests only on a report since withdrawn has no report now, but was blocked because it had one.
+  const none = t ? t.entries - t.in_database - t.on_withdrawn : 0
   return (
     <section className="summary" aria-labelledby="list-h">
       <h2 id="list-h" className="sr-only" tabIndex={-1}>The list as it stands</h2>
@@ -49,12 +51,12 @@ export function ListSummary({ f, s, onDrill }: { f: Filters; s: Loaded<BlocksSum
           </p>
         </div>
         <div className="tile lead">
-          <p className="t-label">Not in the MAL-ID database</p>
-          <p className="t-value">{t ? share(t.entries - t.in_database, t.entries) : '–'}</p>
+          <p className="t-label">With no MAL-ID</p>
+          <p className="t-value">{t ? share(none, t.entries) : '–'}</p>
           <p className="t-note">
             {t && <>
-              <button type="button" className="link" onClick={() => onDrill({ kind: 'blocks', database: 'beyond', ...all })}>{int(t.entries - t.in_database)}</button> entries
-              have no report behind them; <button type="button" className="link" onClick={() => onDrill({ kind: 'blocks', database: 'listed', ...all })}>{int(t.in_database)}</button> do.
+              <button type="button" className="link" onClick={() => onDrill({ kind: 'blocks', database: 'beyond', ...all })}>{int(none)}</button> entries
+              have no report in the MAL-ID database; <button type="button" className="link" onClick={() => onDrill({ kind: 'blocks', database: 'listed', ...all })}>{int(t.in_database)}</button> do.
               {t.on_withdrawn > 0 && <>{' '}<button type="button" className="link" onClick={() => onDrill({ kind: 'blocks', database: 'withdrawn', ...all })}>{int(t.on_withdrawn)}</button> rest on a report since withdrawn.</>}
               {' '}<ExplainLink topic="beyond" />
             </>}

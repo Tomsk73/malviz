@@ -53,7 +53,7 @@ func (s *Server) records(ctx context.Context, p params) (any, error) {
 var sorts = map[string]map[string]string{
 	"reports": {"": "published DESC NULLS LAST", "published": "published DESC NULLS LAST", "blocked_at": "blocked_at DESC NULLS LAST",
 		"lag": "lag_hours DESC NULLS LAST", "name": "name"},
-	"blocks": {"": "blocked_at DESC NULLS LAST", "blocked_at": "blocked_at DESC NULLS LAST", "lead": "lead_hours DESC NULLS LAST",
+	"blocks": {"": "blocked_at DESC NULLS LAST", "blocked_at": "blocked_at DESC NULLS LAST", "wait": "wait_hours DESC NULLS LAST",
 		"name": "name"},
 	"removed": {"": "removed_at DESC", "removed_at": "removed_at DESC", "blocked_at": "blocked_at DESC NULLS LAST", "name": "name"},
 }
@@ -199,21 +199,35 @@ func (p params) blockRecords() (string, *where, error) {
 		col = ""
 	}
 	w := p.blockWhere(col, true)
-	lead := leadColumn(p.Anchor)
-	switch p.get("database") {
-	case "":
-	case "listed":
-		w.add("in_database")
-	case "beyond":
-		w.add("NOT in_database")
-	case "later":
-		w.add("in_database AND " + lead + " > 0")
-	case "already":
-		w.add("in_database AND (" + lead + " IS NULL OR " + lead + " <= 0)")
-	case "withdrawn":
-		w.add("on_withdrawn")
-	default:
-		return "", nil, fmt.Errorf("database must be listed, beyond, later, already or withdrawn")
+	wait := waitColumn(p.Anchor)
+	if v := p.get("database"); v != "" {
+		cond, err := databaseCond(p.Anchor, v)
+		if err != nil {
+			return "", nil, err
+		}
+		w.add(cond)
+	}
+	// How long after the block the database's report came.
+	if v := p.get("lead_band"); v != "" {
+		ok := false
+		for _, b := range facts.LeadBands {
+			ok = ok || b.ID == v
+		}
+		if !ok {
+			return "", nil, fmt.Errorf("unknown lead band %q", v)
+		}
+		w.add(mustCond(p.Anchor, "later")+" AND "+facts.LeadBandSQL(wait)+" = ?", v)
+	}
+	// How long ago the entry was first blocked.
+	if v := p.get("age"); v != "" {
+		ok := false
+		for _, b := range facts.AgeBands {
+			ok = ok || b.ID == v
+		}
+		if !ok {
+			return "", nil, fmt.Errorf("unknown age band %q", v)
+		}
+		w.add(facts.AgeBandSQL(heldHours)+" = ?", v)
 	}
 	if v := p.get("first_kind"); v != "" {
 		w.add("first_kind = ?", v)
@@ -240,7 +254,8 @@ func (p params) blockRecords() (string, *where, error) {
 		w.add("lower(name) LIKE ?", contains(v))
 	}
 	return `SELECT ecosystem, name, version, package_wide, blocked_at, own_at, ref_at, takedown_at, first_kind, class,
-       sources, signals, mal_ids, in_database, on_withdrawn, mal_published, mal_origin, ` + lead + ` AS lead_hours
+       sources, signals, mal_ids, in_database, on_withdrawn, mal_published, mal_imported, mal_origin,
+       round(` + wait + `::numeric, 3) AS wait_hours
 FROM fact_block`, w, nil
 }
 

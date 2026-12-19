@@ -63,9 +63,9 @@ export function FilterBar({ f, update, meta, show }: {
             <button type="button" aria-pressed={f.unit === 'report'} onClick={() => update({ unit: 'report' })} title="Each report once per package it covers: blocked when every version it names is">Reports</button>
             <button type="button" aria-pressed={f.unit === 'version'} onClick={() => update({ unit: 'version' })} title="Each version a report names, dated by when it was first reported">Versions</button>
           </span>
-          <span className="seg" role="group" aria-label="Measure time to block from">
-            <button type="button" aria-pressed={f.anchor === 'published'} onClick={() => update({ anchor: 'published' })} title="Time to block from the report's own publication date, which can be before it reached the database">From publication</button>
-            <button type="button" aria-pressed={f.anchor === 'imported'} onClick={() => update({ anchor: 'imported' })} title="Time to block from when the database first took the report in">From database entry</button>
+          <span className="seg" role="group" aria-label="Date a report">
+            <button type="button" aria-pressed={f.anchor === 'published'} onClick={() => update({ anchor: 'published' })} title="Date a report by its own publication date, which can be before it reached the database. The wait for a MAL-ID ends there and time to block starts there.">By publication date</button>
+            <button type="button" aria-pressed={f.anchor === 'imported'} onClick={() => update({ anchor: 'imported' })} title="Date a report by when the database first took it in, which is when its MAL-ID came to exist">By database entry</button>
           </span>
         </>
       )}

@@ -30,6 +30,10 @@ type BlocklistOptions struct {
 	Overlap time.Duration
 }
 
+// listFloor is where a full load starts when the list turns out to hold rows
+// older than blocklist.start: long before Chainguard Libraries existed.
+var listFloor = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+
 // blockColumns are the columns a load writes, in the order it gives them.
 var blockColumns = []string{"ecosystem", "name", "pkg_key", "ver_key", "version", "package_wide", "source", "ref_id",
 	"kind", "class", "blocked_at", "signals", "description"}
@@ -88,8 +92,18 @@ func loadBlocklist(ctx context.Context, conn *sql.DB, api *blocklist.Client, cfg
 		if expected, err = api.Count(ctx, since, before); err != nil {
 			return 0, fmt.Errorf("block list: %w", err)
 		}
-		if mode == "full" && all-expected > slack(all) {
-			return 0, fmt.Errorf("the block list holds %d rows, of which only %d are from %s on: blocklist.start is too late", all, expected, cfg.Blocklist.Start)
+		if mode == "full" && all > expected {
+			// The list holds rows dated before blocklist.start. They are on
+			// the list all the same, so the load goes back far enough to take
+			// them in; it costs a few requests for the empty years.
+			slog.Warn("blocklist: rows dated before blocklist.start; reading from the beginning", "rows", all-expected, "start", cfg.Blocklist.Start)
+			since = listFloor
+			if expected, err = api.Count(ctx, since, before); err != nil {
+				return 0, fmt.Errorf("block list: %w", err)
+			}
+			if all-expected > slack(all) {
+				return 0, fmt.Errorf("the block list holds %d rows, of which only %d carry a date a load can read them by", all, expected)
+			}
 		}
 		slog.Info("blocklist: reading", "mode", mode, "since", since.Format(time.RFC3339), "before", before.Format(time.RFC3339), "rows", expected, "list_total", all)
 	}
@@ -231,7 +245,7 @@ func slack(n int64) int64 {
 	return s
 }
 
-// Reclassify reads every stored row's class again from its signals, for when
+// Reclassify reads every stored row's class again from what the row says, for when
 // the rules in blocklist.Classify have changed. It returns how many rows
 // changed class.
 func Reclassify(ctx context.Context, conn *sql.DB) (int64, error) {

@@ -12,7 +12,7 @@ import { DataTable } from '../charts/DataTable'
 
 type By = 'kind' | 'class' | 'ecosystem' | 'database'
 const splits: { id: By; label: string }[] = [
-  { id: 'kind', label: 'By what blocked first' }, { id: 'database', label: 'In the database or not' },
+  { id: 'kind', label: 'By what blocked first' }, { id: 'database', label: 'With a MAL-ID or without' },
   { id: 'class', label: 'By class' }, { id: 'ecosystem', label: 'By ecosystem' },
 ]
 const databaseLabels = Object.fromEntries(databaseSeries.map(s => [s.key, s]))

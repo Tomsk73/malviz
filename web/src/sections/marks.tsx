@@ -19,10 +19,15 @@ export function lagText(hours: number | null | undefined, timed: boolean | null 
   return hours < 0 ? `${duration(-hours)} before` : duration(hours)
 }
 
-/** How far Chainguard's own verdict was from the database's report: before it, or after. */
-export function leadText(hours: number | null | undefined): string {
+/**
+ * When the database's first report of a blocked entry came, measured from the block: after it, or before. An entry
+ * put on the list by an import from the database had its report first, whatever date the report now carries.
+ */
+export function waitText(hours: number | null | undefined, inDatabase: boolean, firstKind: string): string {
+  if (!inDatabase) return 'no MAL-ID'
+  if (firstKind === 'reference') return 'report first'
   if (hours == null) return '–'
-  return hours > 0 ? `${duration(hours)} before` : `${duration(-hours)} after`
+  return hours > 0 ? `${duration(hours)} after` : `${duration(-hours)} before`
 }
 
 /** Why a blocked report has no time to block. */

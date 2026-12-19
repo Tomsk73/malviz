@@ -60,14 +60,17 @@ blocklist:
   # The environment variable a job is handed its token in. Without it the
   # ingest runs "chainctl auth token".
   token_env: CHAINGUARD_TOKEN
-  # Nothing on the list is older than this. A full load reads from here on and
-  # checks its count against the list's own total.
-  start: "2026-05-01"
+  # A day before the list's first row (22 April 2026, for PyPI; npm followed
+  # on 12 May). A full load reads from here on and checks its count against
+  # the list's own total; if the list holds anything older, it goes back
+  # further and says so.
+  start: "2026-04-01"
   # What each value of a row's "source" means:
   #   own        Chainguard's verdict
   #   reference  imported from the MAL-ID database
-  #   takedown   the registry removed the package
-  # A source not listed here is counted as "other".
+  #   takedown   the registry removed or quarantined the package
+  #   other      another source, listed here to give it a name
+  # A source not listed here is counted as "other" too.
   sources:
     - id: chainguard
       kind: own
@@ -91,6 +94,20 @@ blocklist:
       kind: takedown
       name: npm takedown
       notes: The npm registry replaced the package with a security placeholder.
+    - id: pypi-quarantine
+      kind: takedown
+      name: PyPI quarantine
+      notes: PyPI quarantined the project (the PEP 792 project status).
+    - id: Datadog
+      kind: other
+      name: Datadog dataset
+      notes: Imported from Datadog's public dataset of malicious packages, as the rows' descriptions say.
+    - id: ghsa
+      kind: other
+      name: GitHub advisories
+      notes: >-
+        By its name, GitHub's advisory database. The rows say only "publicly
+        confirmed malware" and name no advisory.
   # Time to block is measured for reports published on or after the day an
   # ecosystem's list went live: what was imported in bulk before then has the
   # time of the import, which is not a detection time. Without an entry here

@@ -6,7 +6,6 @@ import { date, dateTime } from '../format'
 import { FilterBar } from '../sections/FilterBar'
 import { ListEcosystems, ListSources, ListSummary } from '../sections/ListSections'
 import { BlocksMonthlySection } from '../sections/BlocksMonthlySection'
-import { BeyondSection } from '../sections/BeyondSection'
 import { SignalsSection } from '../sections/SignalsSection'
 import { PackagesSection } from '../sections/PackagesSection'
 import { BrowseSection } from '../sections/BrowseSection'
@@ -37,7 +36,6 @@ export function ChainguardPage({ f, update, meta }: { f: Filters; update: (p: Pa
       <FilterBar f={f} update={update} meta={meta} show={{ cls: true }} />
       <ListSummary f={f} s={summary} onDrill={drill} />
       <BlocksMonthlySection f={f} meta={meta} onDrill={drill} />
-      <BeyondSection f={f} onDrill={drill} />
       <SignalsSection f={f} onDrill={drill} />
       <ListEcosystems f={f} s={summary} meta={meta} update={update} />
       <ListSources s={summary} meta={meta} onDrill={drill} />

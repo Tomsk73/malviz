@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"path"
 	"sort"
@@ -412,8 +413,8 @@ func matchHost(hosts, want []string) bool {
 // Walk reads a gzipped tar archive of the repository and calls handle for
 // every report under the two directories: the malicious ones and the
 // withdrawn ones. The archive's top directory, whatever its name, is
-// ignored. A file that cannot be parsed is counted and skipped; handle's
-// error stops the walk.
+// ignored. A file that cannot be parsed, or that names no package, is
+// logged, counted and skipped; handle's error stops the walk.
 func Walk(r io.Reader, maliciousPath, withdrawnPath string, handle func(*Report) error) (reports, skipped int, err error) {
 	zr, err := gzip.NewReader(r)
 	if err != nil {
@@ -450,6 +451,12 @@ func Walk(r io.Reader, maliciousPath, withdrawnPath string, handle func(*Report)
 		}
 		rep, err := Parse(name, data)
 		if err != nil || len(rep.Packages) == 0 {
+			// Named, so that a report the load leaves out can be found.
+			reason := "it names no package"
+			if err != nil {
+				reason = err.Error()
+			}
+			slog.Warn("mal: report left out", "file", name, "reason", reason)
 			skipped++
 			continue
 		}

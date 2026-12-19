@@ -1,7 +1,7 @@
 import { ReactNode, useEffect } from 'react'
 import { Meta, Report, useGet } from '../api'
 import { Filters, anchorLabel, anchorWords, apiParams, sourceName, unitNoun } from '../filters'
-import { classLabel } from '../palette'
+import { aheadColor, classLabel } from '../palette'
 import { dateTime, duration, int, monthLabel, share } from '../format'
 import { ExplainLink } from '../explain'
 import { FilterBar } from '../sections/FilterBar'
@@ -12,12 +12,27 @@ interface Measure { label: string; value: ReactNode; note?: string }
 function measures(r: Report, f: Filters): { group: string; rows: Measure[] }[] {
   const c = r.coverage.summary
   const lead = r.lead.summary
-  const own = r.beyond.summary
+  const a = r.beyond.summary
   const list = r.blocks.summary
   const open = r.unblocked.summary
-  const beyond = r.beyond.beyond.keys.reduce((n, k) => n + k.total, 0)
+  const ahead = a.none + a.later
+  const none = list.entries - list.in_database - list.on_withdrawn
   const units = unitNoun(f, 2)
+  const cls = f.cls === 'all' ? '' : `, ${classLabel[f.cls].toLowerCase()}`
   return [
+    {
+      group: `Added to the block list in the period${cls}`,
+      rows: [
+        { label: 'Versions and whole packages added', value: int(a.added) },
+        { label: 'Blocked before the database had any report', value: <>{int(ahead)} ({share(ahead, a.added)})</>, note: `${int(a.none_own + a.later_own)} of them by Chainguard’s own verdict` },
+        { label: 'Still no MAL-ID', value: <>{int(a.none)} ({share(a.none, a.added)})</>, note: `Across ${int(a.none_packages)} packages` },
+        { label: 'MAL-ID assigned after the block', value: <>{int(a.later)} ({share(a.later, a.added)})</>, note: `Across ${int(a.later_packages)} packages` },
+        { label: 'Median wait for the MAL-ID', value: duration(a.median_hours), note: `From the block to ${anchorWords(f)}` },
+        { label: '90th percentile of the wait', value: duration(a.p90_hours) },
+        { label: 'The database’s report was there first', value: <>{int(a.already)} ({share(a.already, a.added)})</> },
+        ...(a.withdrawn > 0 ? [{ label: 'Only a report since withdrawn', value: int(a.withdrawn) }] : []),
+      ],
+    },
     {
       group: `The MAL-ID database, ${units} of the period`,
       rows: [
@@ -28,7 +43,7 @@ function measures(r: Report, f: Filters): { group: string; rows: Measure[] }[] {
       ],
     },
     {
-      group: 'Time to block',
+      group: 'When the report comes first: time to block',
       rows: [
         { label: 'Blocked and timed', value: int(c.timed), note: 'Published after the ecosystem’s list went live' },
         { label: 'Blocked before the report', value: <>{int(c.before)} ({share(c.before, c.timed)})</> },
@@ -40,21 +55,11 @@ function measures(r: Report, f: Filters): { group: string; rows: Measure[] }[] {
       ],
     },
     {
-      group: `Chainguard’s own verdicts made in the period${f.cls === 'all' ? '' : `, ${classLabel[f.cls].toLowerCase()}`}`,
-      rows: [
-        { label: 'Verdicts', value: int(own.own) },
-        { label: 'Never reported in the database', value: <>{int(own.beyond)} ({share(own.beyond, own.own)})</> },
-        { label: 'Reported there afterwards', value: <>{int(own.later)} ({share(own.later, own.own)})</>, note: own.later > 0 ? `A median of ${duration(own.median_hours_to_report)} after` : undefined },
-        { label: 'Already reported there', value: <>{int(own.already)} ({share(own.already, own.own)})</> },
-        { label: 'Added to the list with no report behind it, every class', value: int(beyond) },
-      ],
-    },
-    {
-      group: `The block list as it stands${f.cls === 'all' ? '' : `, ${classLabel[f.cls].toLowerCase()}`}`,
+      group: `The block list as it stands${cls}`,
       rows: [
         { label: 'Versions and whole packages on the list', value: int(list.entries), note: `${int(list.versions)} versions, ${int(list.whole_packages)} whole packages` },
         { label: 'With a verdict of Chainguard’s own', value: <>{int(list.own)} ({share(list.own, list.entries)})</> },
-        { label: 'Not in the MAL-ID database', value: <>{int(list.entries - list.in_database)} ({share(list.entries - list.in_database, list.entries)})</> },
+        { label: 'With no MAL-ID', value: <>{int(none)} ({share(none, list.entries)})</> },
       ],
     },
     {
@@ -70,42 +75,44 @@ function measures(r: Report, f: Filters): { group: string; rows: Measure[] }[] {
 /** What the page prints: the headline figures, every measure, the months, the reporters, and what none of it can show. */
 function Sheet({ r, f, meta }: { r: Report; f: Filters; meta: Meta }) {
   const c = r.coverage.summary
+  const a = r.beyond.summary
   const months = r.coverage_monthly.rows
   const lag = Object.fromEntries(r.lag_monthly.rows.map(m => [m.month, m]))
   const unserved = r.coverage.unserved
   const scope = [
     `${monthLabel(f.from)} to ${monthLabel(f.to)}`,
     f.ecosystem || 'every ecosystem the block list covers',
-    f.unit === 'report' ? 'counted by report' : 'counted by reported version',
-    `time to block from ${anchorWords(f)}`,
+    f.cls === 'all' ? 'blocks of every class' : `${classLabel[f.cls].toLowerCase()} blocks`,
+    f.unit === 'report' ? 'reports counted once each' : 'reports counted by version',
+    `a report dated by ${f.anchor === 'published' ? 'its publication' : 'its arrival in the database'}`,
     ...(f.origin ? [`reports from ${sourceName(meta, 'origin', f.origin)}`] : []),
   ]
   return (
     <>
-      <p className="report-kicker">malviz · internal</p>
-      <h3>Chainguard Libraries against the MAL-ID database</h3>
+      <p className="report-kicker">Chainguard Libraries</p>
+      <h3>What Chainguard Libraries blocks before it has a MAL-ID</h3>
       <p className="report-sub">{scope.join(' · ')}. Generated {dateTime(r.generated_at)}.</p>
       <p className="report-label">Headlines</p>
       <div className="tiles">
+        <div className="tile" style={{ ['--c' as string]: aheadColor.none }}>
+          <p className="t-value">{int(a.none)}</p>
+          <p className="t-label">blocked, and still no MAL-ID</p>
+          <p className="t-note">Versions and whole packages across {int(a.none_packages)} packages</p>
+        </div>
+        <div className="tile" style={{ ['--c' as string]: aheadColor.later }}>
+          <p className="t-value">{duration(a.median_hours)}</p>
+          <p className="t-label">median head start over the MAL-ID</p>
+          <p className="t-note">For {int(a.later)} given a MAL-ID after the block; one in ten waited more than {duration(a.p90_hours)}</p>
+        </div>
         <div className="tile" style={{ ['--c' as string]: 'var(--s1)' }}>
           <p className="t-value">{share(c.blocked, c.total)}</p>
           <p className="t-label">of {int(c.total)} {unitNoun(f, c.total)} blocked</p>
           <p className="t-note">{int(c.partial)} more partly, {int(c.open)} not blocked</p>
         </div>
         <div className="tile" style={{ ['--c' as string]: 'var(--s1)' }}>
-          <p className="t-value">{share(c.before, c.timed)}</p>
-          <p className="t-label">blocked before the report</p>
-          <p className="t-note">{int(c.before)} of {int(c.timed)} timed{c.before > 0 && `, a median of ${duration(c.median_lead_hours)} ahead`}</p>
-        </div>
-        <div className="tile" style={{ ['--c' as string]: 'var(--s1)' }}>
           <p className="t-value">{duration(c.median_hours)}</p>
           <p className="t-label">median time to block</p>
-          <p className="t-note">For the {int(c.timed - c.before)} blocked after the report; 90% within {duration(c.p90_hours)}</p>
-        </div>
-        <div className="tile" style={{ ['--c' as string]: 'var(--s1)' }}>
-          <p className="t-value">{share(r.beyond.summary.beyond, r.beyond.summary.own)}</p>
-          <p className="t-label">of Chainguard’s own verdicts never reported</p>
-          <p className="t-note">{int(r.beyond.summary.beyond)} of {int(r.beyond.summary.own)} verdicts made in the period</p>
+          <p className="t-note">When the report came first: {int(c.timed - c.before)} {unitNoun(f, c.timed - c.before)}; 90% within {duration(c.p90_hours)}</p>
         </div>
       </div>
 
@@ -124,10 +131,35 @@ function Sheet({ r, f, meta }: { r: Report; f: Filters; meta: Meta }) {
         </table>
       </div>
 
-      <p className="report-label">By month</p>
+      <p className="report-label">Blocked before any MAL-ID existed, by the month of the block</p>
       <div className="table-wrap">
         <table className="data report-table plain">
-          <caption className="sr-only">The period by month</caption>
+          <caption className="sr-only">What was added to the block list, by month and by what the database had for it</caption>
+          <thead>
+            <tr>
+              <th scope="col">Blocked</th><th scope="col" className="num">Added</th>
+              <th scope="col" className="num">Still no MAL-ID</th><th scope="col" className="num">MAL-ID after the block</th>
+              <th scope="col" className="num">Median wait</th><th scope="col" className="num">90th percentile</th>
+              <th scope="col" className="num">Report was there first</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.beyond.rows.map(m => (
+              <tr key={m.month}>
+                <th scope="row">{monthLabel(m.month)}</th><td className="num">{int(m.added)}</td>
+                <td className="num">{int(m.none)} ({share(m.none, m.added)})</td><td className="num">{int(m.later)}</td>
+                <td className="num">{duration(m.median_hours)}</td><td className="num">{duration(m.p90_hours)}</td>
+                <td className="num">{int(m.already)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p className="report-label">The database’s reports, by month</p>
+      <div className="table-wrap">
+        <table className="data report-table plain">
+          <caption className="sr-only">The reports of the period by month</caption>
           <thead>
             <tr>
               <th scope="col">{anchorLabel(f)}</th><th scope="col" className="num">{f.unit === 'report' ? 'Reports' : 'Versions'}</th>
@@ -175,11 +207,13 @@ function Sheet({ r, f, meta }: { r: Report; f: Filters; meta: Meta }) {
       </div>
 
       <div className="rank-foot derived-note report-notes">
-        <p><b>How to read this.</b> A report is blocked when every version it names is on the block list, or the whole package is. Time to block runs from {anchorWords(f)} to
-          the first block, and is measured only for reports published after their ecosystem’s list went live; a block that came first is counted as before the report, not as zero.</p>
-        <p><b>What it cannot show.</b> The block list has history from May 2026 only, and what was imported in bulk carries the time of the import, not of a detection.
-          Greyware has no public counterpart to compare with. The sources are those that contributed a report to the database: none of them is a vendor product’s block list.
-          A row removed from the block list is noticed only from the next full load on.</p>
+        <p><b>How to read this.</b> An entry of the block list is one version of a package, or a whole package. It has no MAL-ID when the MAL-ID database, the public record of
+          malicious packages kept by the OpenSSF, holds no report that covers it. The wait for a MAL-ID runs from Chainguard’s first block to {anchorWords(f)}, and an entry
+          the list took from the database itself is never counted as blocked first. A report is blocked when every version it names is on the block list, or the whole package is.
+          Time to block is measured only for reports published after their ecosystem’s list went live.</p>
+        <p><b>What it cannot show.</b> No MAL-ID does not mean unknown to everyone: the comparison is with the one public database, not with any vendor’s product.
+          The wait is known only where a MAL-ID has come, so the median leaves out the entries still waiting. The block list has history from late April 2026 only, and what
+          was imported in bulk carries the time of the import, not of a detection. Greyware has no public counterpart to compare with.</p>
         {unserved.length > 0 && <p><b>Left out.</b> {unserved.map(u => `${int(u.n)} for ${u.ecosystem}`).join(', ')}: ecosystems the block list does not cover.</p>}
       </div>
     </>
@@ -193,15 +227,17 @@ function Sheet({ r, f, meta }: { r: Report; f: Filters; meta: Meta }) {
 export function ReportPage({ f, update, meta }: { f: Filters; update: (p: Partial<Filters>) => void; meta: Meta }) {
   const { data, loading, error } = useGet<Report>('/api/v1/report', apiParams(f))
   useEffect(() => {
-    document.title = `malviz summary ${f.from} to ${f.to}`
-    return () => { document.title = 'malviz' }
+    const was = document.title
+    document.title = `Chainguard Libraries malware blocking ${f.from} to ${f.to}`
+    return () => { document.title = was }
   }, [f.from, f.to])
   return (
     <>
       <section className="hero report-head" aria-labelledby="report-h">
         <h2 id="report-h" tabIndex={-1}>Summary report</h2>
         <p className="lede">
-          The figures of the dashboard for one period on one page. Set the period and the filters, then print it or save it as a PDF from the print dialog.{' '}
+          The figures for one period on one page: what was blocked with no MAL-ID, how long a MAL-ID took to follow, and how the database’s own reports are covered.
+          Set the period and the filters, then print it or save it as a PDF from the print dialog.{' '}
           <ExplainLink topic="limits">What this cannot show</ExplainLink>
         </p>
         <div className="report-form" role="group" aria-label="Report options">

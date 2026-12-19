@@ -38,9 +38,24 @@ export interface LeadMonthly {
 }
 /** Monthly counts split by a key: keys largest first, and one row of counts per month. */
 export interface Series { months: string[]; keys: { key: string; total: number }[]; rows: Record<string, number>[] }
-/** Chainguard's own verdicts: beyond are not in the database, later were reported there afterwards, already had been reported. */
-export interface OwnSplit { own: number; beyond: number; later: number; already: number; median_hours_to_report: number | null }
-export interface Beyond { beyond: Series; own: (OwnSplit & { month: string })[]; summary: OwnSplit }
+/**
+ * What was added to the block list, by what the database had for it. none: no report to this day. later: a report
+ * that came after the block, the median and 90th percentile saying how long after. already: the report was there
+ * first. withdrawn: only a report since withdrawn. They add up to added.
+ */
+export interface AheadCounts { added: number; none: number; later: number; already: number; withdrawn: number; median_hours: number | null; p90_hours: number | null }
+export interface Beyond {
+  /** none_own and later_own are the ones Chainguard's own verdict put on the list first. */
+  summary: AheadCounts & { none_packages: number; later_packages: number; none_own: number; later_own: number }
+  rows: (AheadCounts & { month: string })[]
+  by_ecosystem: (AheadCounts & { ecosystem: string })[]
+  /** Every class side by side, whatever the class filter says. */
+  by_class: (AheadCounts & { class: string })[]
+  /** How long after the block the report came, for the later ones. */
+  waits: BandRow[]
+  /** How long the ones with no report have been blocked. */
+  held: BandRow[]
+}
 export interface Unblocked {
   summary: { total: number; open: number; partial: number; since_live: number }
   by_age: { band: string; label: string; open: number; partial: number }[]
@@ -75,11 +90,12 @@ export interface ReportRecord {
   status: string; blocked_at: string | null; own_at: string | null; ref_at: string | null; first_kind: string; timed: boolean
   lag_hours: number | null; first_origin: string; origins: string[]; vendors: string[]; versions?: number; versions_blocked?: number
 }
-/** One entry of the block list: a version, or a whole package. lead_hours is positive when Chainguard's verdict came before the database's report. */
+/** One entry of the block list: a version, or a whole package. wait_hours runs from its first block to the database's first report of it: positive when the block came first. */
 export interface BlockRecord {
   ecosystem: string; name: string; version: string; package_wide: boolean; blocked_at: string | null; own_at: string | null
   ref_at: string | null; takedown_at: string | null; first_kind: string; class: string; sources: string[]; signals: string[]
-  mal_ids: string[]; in_database: boolean; on_withdrawn: boolean; mal_published: string | null; mal_origin: string; lead_hours: number | null
+  mal_ids: string[]; in_database: boolean; on_withdrawn: boolean; mal_published: string | null; mal_imported: string | null
+  mal_origin: string; wait_hours: number | null
 }
 /** One row of the block list as the API lists it: one source's flag on a version or package. */
 export interface BlockRow {

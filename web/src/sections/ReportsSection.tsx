@@ -48,7 +48,7 @@ export function ReportsSection({ f, meta, onDrill }: { f: Filters; meta: Meta; o
         {total === 0 && !loading
           ? <p className="empty-note">The database has no report in this range.</p>
           : <StackedColumns title={`Reports per month by ${by === 'origin' ? 'first reporter' : 'ecosystem'}`} months={months} series={series} values={values} height={240}
-              selectHint="Select to list this month" onSelect={month => onDrill({ month, unserved: true })} />}
+              selectHint="Select to list this month" onSelect={month => onDrill({ kind: 'reports', month, unserved: true })} />}
       </div>
     </Section>
   )

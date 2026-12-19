@@ -45,7 +45,8 @@ const (
 // BlockSource says what one value of a block list row's source means.
 type BlockSource struct {
 	Named `yaml:",inline"`
-	// Kind is "own", "reference" or "takedown".
+	// Kind is "own", "reference", "takedown", or "other" for a source that
+	// is listed only to give it a name.
 	Kind string `yaml:"kind"`
 }
 
@@ -56,7 +57,8 @@ type Blocklist struct {
 	API string `yaml:"api"`
 	// TokenEnv is the environment variable a token is read from.
 	TokenEnv string `yaml:"token_env"`
-	// Start is a day (YYYY-MM-DD) before the list's first row.
+	// Start is a day (YYYY-MM-DD) before the list's first row: where a full
+	// load begins reading. A load that finds older rows goes back further.
 	Start string `yaml:"start"`
 	// Sources says what each source of a row means.
 	Sources []BlockSource `yaml:"sources"`
@@ -172,9 +174,9 @@ func Parse(b []byte) (*Config, error) {
 			s.Name = s.ID
 		}
 		switch s.Kind {
-		case KindOwn, KindReference, KindTakedown:
+		case KindOwn, KindReference, KindTakedown, KindOther:
 		default:
-			return nil, fmt.Errorf("blocklist source %s: kind %q is not own, reference or takedown", s.ID, s.Kind)
+			return nil, fmt.Errorf("blocklist source %s: kind %q is not own, reference, takedown or other", s.ID, s.Kind)
 		}
 	}
 	if len(bl.Sources) == 0 {

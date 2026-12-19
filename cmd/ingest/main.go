@@ -5,7 +5,7 @@
 //	ingest blocklist        load the whole block list, and mark what has left it as removed
 //	ingest sync             the MAL-ID database, and the block list rows added since the last load
 //	ingest public [ids...]  load every (or the named) public list
-//	ingest reclassify       read every stored block's class again from its signals
+//	ingest reclassify       read every stored block's class again from what its row says
 //	ingest aggregate        rebuild the derived tables
 //	ingest all              mal + blocklist + public + aggregate
 //	ingest migrate          apply schema migrations only

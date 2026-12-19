@@ -29,14 +29,14 @@ export default function App() {
   return (
     <main className="page">
       <header className="masthead">
-        <h1><RouteLink to={{ page: 'overview' }}>malviz</RouteLink><span>What Chainguard Libraries blocks, against the MAL-ID database</span></h1>
+        <h1><RouteLink to={{ page: 'overview' }}>malviz</RouteLink><span>What Chainguard Libraries blocks, and how far ahead of the MAL-ID database</span></h1>
         <div className="asof">{asOf ? <>Data as of <b>{dateTime(asOf)}</b></> : error ? <span className="error">API unavailable: {error}</span> : 'Loading…'}</div>
       </header>
       {ready && <PageNav route={route} />}
       {noBlocks && (
         <p className="kev-notice">
           The block list has not been loaded yet, so no ecosystem counts as covered and every figure that rests on the list is empty.
-          Run <code>ingest blocklist</code> with a Chainguard login, then reload this page.
+          The figures appear once its first load has run.
         </p>
       )}
       {ready && shown && (
@@ -52,7 +52,7 @@ export default function App() {
       )}
       {ready && explaining && <ExplainPage route={route} meta={meta} />}
       {meta && !ready && (
-        <p className="empty-note">Nothing has been loaded yet. Run the ingest job (<code>ingest all</code>), then reload this page.</p>
+        <p className="empty-note">Nothing has been loaded yet. The figures appear once the first data load has run.</p>
       )}
     </main>
   )

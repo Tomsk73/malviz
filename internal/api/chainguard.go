@@ -7,52 +7,146 @@ import (
 	"malviz/internal/facts"
 )
 
-// leadColumn is the hours from Chainguard's own block of a version to the
-// database's first report of it, under an anchor: positive when the block
-// came first.
-func leadColumn(anchor string) string {
+// waitColumn is the SQL for the hours from an entry's first block, by any
+// source, to the database's first report of it under an anchor: positive
+// when the block came first, null when the database has no dated report.
+func waitColumn(anchor string) string {
+	col := "mal_published"
 	if anchor == facts.AnchorImported {
-		return "lead_hours_imp"
+		col = "mal_imported"
 	}
-	return "lead_hours"
+	return "(extract(epoch FROM (" + col + " - blocked_at)) / 3600)"
 }
 
-// beyondMonthly is what the list holds that the database does not: by month
-// and class; and, of Chainguard's own verdicts, how many the database came
-// to report later and how long after.
-func (s *Server) beyondMonthly(ctx context.Context, p params) (any, error) {
-	// Everything on the list with no report behind it, whatever its class:
-	// the split by class is the point.
-	w := p.blockWhere("blocked_at", false)
-	w.add("NOT in_database")
-	rows, err := s.query(ctx, `SELECT `+month("blocked_at")+` AS month, class AS key, count(*) AS n
-FROM fact_block`+w.sql()+` GROUP BY 1, 2`, w.args...)
-	if err != nil {
-		return nil, err
+// What the database has for an entry of the list. Every entry is exactly one
+// of none, later, already and withdrawn; ahead is none and later together,
+// the entries that had no report when they were blocked.
+//
+// An entry that rests only on a report since withdrawn is kept apart: it has
+// no report today, but it was blocked because it had one.
+//
+// An entry first put on the list by an import from the database had its
+// report when it was blocked, whatever the dates say: the import is the
+// proof. Its report can still carry a later date, where the database dated
+// it again after the import, and that is not a block that came first.
+func databaseCond(anchor, v string) (string, error) {
+	wait := waitColumn(anchor)
+	const none = "NOT in_database AND NOT on_withdrawn"
+	later := "in_database AND first_kind <> 'reference' AND " + wait + " > 0"
+	switch v {
+	case "listed":
+		return "in_database", nil
+	case "beyond":
+		return none, nil
+	case "later":
+		return later, nil
+	case "already":
+		return "in_database AND (first_kind = 'reference' OR " + wait + " IS NULL OR " + wait + " <= 0)", nil
+	case "ahead":
+		return "((" + none + ") OR (" + later + "))", nil
+	case "withdrawn":
+		return "on_withdrawn", nil
 	}
-	// Chainguard's own verdicts, by the month they were made.
-	lead := leadColumn(p.Anchor)
-	wo := p.blockWhere("own_at", true)
-	const split = `
-       count(*) AS own,
-       count(*) FILTER (WHERE NOT in_database) AS beyond,
-       count(*) FILTER (WHERE in_database AND %[1]s > 0) AS later,
-       count(*) FILTER (WHERE in_database AND (%[1]s IS NULL OR %[1]s <= 0)) AS already,
-       percentile_cont(0.5) WITHIN GROUP (ORDER BY %[1]s) FILTER (WHERE in_database AND %[1]s > 0) AS median_hours_to_report`
-	own, err := s.query(ctx, `SELECT `+month("own_at")+` AS month,`+fmt.Sprintf(split, lead)+`
-FROM fact_block`+wo.sql()+` GROUP BY 1 ORDER BY 1`, wo.args...)
-	if err != nil {
-		return nil, err
-	}
-	own = byMonth(own, p.months(), func() row {
-		return row{"own": int64(0), "beyond": int64(0), "later": int64(0), "already": int64(0), "median_hours_to_report": nil}
-	})
-	total, err := s.one(ctx, `SELECT`+fmt.Sprintf(split, lead)+` FROM fact_block`+wo.sql(), wo.args...)
-	if err != nil {
-		return nil, err
-	}
-	return row{"params": p.echo(), "beyond": pivot(rows, p.months(), 0, ""), "own": own, "summary": total}, nil
+	return "", fmt.Errorf("database must be listed, beyond, later, already, ahead or withdrawn")
 }
+
+// mustCond is databaseCond for a value written in this package.
+func mustCond(anchor, v string) string {
+	c, err := databaseCond(anchor, v)
+	if err != nil {
+		panic(err)
+	}
+	return c
+}
+
+// bandRows lays counts by band and by what blocked first out over the bands,
+// in their order.
+func bandRows(bands []facts.Band, rows []row) []row {
+	out := make([]row, 0, len(bands))
+	for _, band := range bands {
+		kinds := map[string]float64{}
+		var n float64
+		for _, r := range rows {
+			if str(r, "band") == band.ID {
+				kinds[str(r, "kind")] += num(r, "n")
+				n += num(r, "n")
+			}
+		}
+		out = append(out, row{"band": band.ID, "label": band.Label, "n": n, "kinds": kinds})
+	}
+	return out
+}
+
+// beyondMonthly is what was added to the list in the range, by what the
+// database had for it: no report to this day, a report that came after the
+// block, or a report that was there first. For the reports that came after,
+// how long after; for the entries still without one, how long they have
+// been blocked.
+func (s *Server) beyondMonthly(ctx context.Context, p params) (any, error) {
+	wait := waitColumn(p.Anchor)
+	none, later := mustCond(p.Anchor, "beyond"), mustCond(p.Anchor, "later")
+	counts := `
+       count(*) AS added,
+       count(*) FILTER (WHERE ` + none + `) AS none,
+       count(*) FILTER (WHERE ` + later + `) AS later,
+       count(*) FILTER (WHERE ` + mustCond(p.Anchor, "already") + `) AS already,
+       count(*) FILTER (WHERE on_withdrawn) AS withdrawn,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY ` + wait + `) FILTER (WHERE ` + later + `) AS median_hours,
+       percentile_cont(0.9) WITHIN GROUP (ORDER BY ` + wait + `) FILTER (WHERE ` + later + `) AS p90_hours`
+	w := p.blockWhere("blocked_at", true)
+	total, err := s.one(ctx, `SELECT`+counts+`,
+       count(DISTINCT (ecosystem, pkg_key)) FILTER (WHERE `+none+`) AS none_packages,
+       count(DISTINCT (ecosystem, pkg_key)) FILTER (WHERE `+later+`) AS later_packages,
+       count(*) FILTER (WHERE `+none+` AND first_kind = 'own') AS none_own,
+       count(*) FILTER (WHERE `+later+` AND first_kind = 'own') AS later_own
+FROM fact_block`+w.sql(), w.args...)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.query(ctx, `SELECT `+month("blocked_at")+` AS month,`+counts+`
+FROM fact_block`+w.sql()+` GROUP BY 1 ORDER BY 1`, w.args...)
+	if err != nil {
+		return nil, err
+	}
+	rows = byMonth(rows, p.months(), func() row {
+		return row{"added": int64(0), "none": int64(0), "later": int64(0), "already": int64(0), "withdrawn": int64(0),
+			"median_hours": nil, "p90_hours": nil}
+	})
+	byEco, err := s.query(ctx, `SELECT ecosystem,`+counts+`
+FROM fact_block`+w.sql()+` GROUP BY 1 ORDER BY (count(*) FILTER (WHERE `+none+`) + count(*) FILTER (WHERE `+later+`)) DESC, 1`, w.args...)
+	if err != nil {
+		return nil, err
+	}
+	// How long after the block the report came.
+	wl := p.blockWhere("blocked_at", true)
+	wl.add(later)
+	waits, err := s.query(ctx, `SELECT `+facts.LeadBandSQL(wait)+` AS band, first_kind AS kind, count(*) AS n
+FROM fact_block`+wl.sql()+` GROUP BY 1, 2`, wl.args...)
+	if err != nil {
+		return nil, err
+	}
+	// How long the entries still without a report have been blocked.
+	wn := p.blockWhere("blocked_at", true)
+	wn.add(none)
+	held, err := s.query(ctx, `SELECT `+facts.AgeBandSQL(heldHours)+` AS band, first_kind AS kind, count(*) AS n
+FROM fact_block`+wn.sql()+` GROUP BY 1, 2`, wn.args...)
+	if err != nil {
+		return nil, err
+	}
+	// The classes side by side, whatever the class filter says: the database
+	// collects malware only, so the split says how much of the rest is
+	// something it would never report.
+	wc := p.blockWhere("blocked_at", false)
+	byClass, err := s.query(ctx, `SELECT class,`+counts+` FROM fact_block`+wc.sql()+` GROUP BY 1 ORDER BY 2 DESC`, wc.args...)
+	if err != nil {
+		return nil, err
+	}
+	return row{"params": p.echo(), "summary": total, "rows": rows, "by_ecosystem": byEco, "by_class": byClass,
+		"waits": bandRows(facts.LeadBands, waits), "held": bandRows(facts.AgeBands, held)}, nil
+}
+
+// heldHours is the SQL for how long ago an entry was first blocked.
+const heldHours = "(extract(epoch FROM (now() - blocked_at)) / 3600)"
 
 // blocksSummary is the block list as it stands: its size by class, by where
 // its entries came from, and per ecosystem. The date range does not apply.
@@ -126,7 +220,7 @@ func (s *Server) blocksMonthly(ctx context.Context, p params) (any, error) {
 	case "ecosystem":
 		key = "ecosystem"
 	case "database":
-		key = "CASE WHEN in_database THEN 'listed' ELSE 'beyond' END"
+		key = "CASE WHEN in_database THEN 'listed' WHEN on_withdrawn THEN 'withdrawn' ELSE 'beyond' END"
 	default:
 		return nil, badRequest("by must be kind, class, ecosystem or database")
 	}
@@ -140,9 +234,17 @@ FROM fact_block`+w.sql()+` GROUP BY 1, 2`, w.args...)
 }
 
 // signalsMonthly is the reasons Chainguard's own verdicts give, by month. An
-// entry with several signals counts under each.
+// entry with several signals counts under each. The database parameter keeps
+// the verdicts the database has, lacks, or came to report later.
 func (s *Server) signalsMonthly(ctx context.Context, p params) (any, error) {
 	w := p.blockWhere("own_at", true)
+	if v := p.get("database"); v != "" {
+		cond, err := databaseCond(p.Anchor, v)
+		if err != nil {
+			return nil, badRequest(err.Error())
+		}
+		w.add(cond)
+	}
 	rows, err := s.query(ctx, `SELECT `+month("own_at")+` AS month, sig AS key, count(*) AS n
 FROM fact_block CROSS JOIN LATERAL unnest(signals) AS sig`+w.sql()+` GROUP BY 1, 2`, w.args...)
 	if err != nil {
@@ -166,12 +268,10 @@ func (s *Server) breakdown(ctx context.Context, p params) (any, error) {
 	if q := p.get("q"); q != "" {
 		w.add("lower(name) LIKE ?", contains(q))
 	}
-	switch p.get("database") {
+	switch v := p.get("database"); v {
 	case "":
-	case "listed":
-		w.add("in_database")
-	case "beyond":
-		w.add("NOT in_database")
+	case "listed", "beyond":
+		w.add(mustCond(p.Anchor, v))
 	default:
 		return nil, badRequest("database must be listed or beyond")
 	}

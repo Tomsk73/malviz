@@ -1,16 +1,21 @@
 # malviz
 
-malviz sets the malicious packages that Chainguard Libraries blocks against the
-public record of malicious packages, and shows how the two compare: how much
-of what is publicly reported Chainguard blocks, how soon after the report, how
-often the block came first, and what Chainguard blocks that nobody has reported.
+malviz shows how effective the malware blocking of Chainguard Libraries is, by
+setting what it blocks against the public record of malicious packages. It
+leads with two questions: how much Chainguard blocks that has no MAL-ID, and
+how long a MAL-ID takes to follow once Chainguard has begun blocking. Behind
+those it shows how much of what is publicly reported Chainguard blocks, and
+how soon after the report.
 
 It follows the pattern of [vulnviz](https://github.com/Tomsk73/vulnviz): a Go
 ingest job, a Go REST API over PostgreSQL, and a React dashboard with
 hand-rolled SVG charts, each in its own image on a Chainguard base.
 
-**malviz is for internal use.** It reads Chainguard's block list with the
-login of whoever runs it, and nothing in it is designed to be handed on.
+**The dashboard is written to be shown to customers.** The loads behind it
+are not: the ingest reads Chainguard's block list with the login of whoever
+runs it. The Reporters and vendors page names other vendors, from public
+records only; read [Known limitations](#known-limitations) before showing
+that page outside Chainguard.
 
 Two records are compared:
 
@@ -33,21 +38,22 @@ Every section says in one line what it shows and links to the explanations
 page, which says how the figure is worked out. Every count on a chart opens
 the list of records behind it, and the list adds up to the count.
 
-**Against the MAL-ID database** (`/`)
+**Ahead of the MAL-ID database** (`/`)
 
 | Section | Question |
 | --- | --- |
-| Headline | Share of reports blocked; share blocked before the report was published; median time to block |
-| Blocked and not blocked | Reports by month: blocked, partly blocked, not blocked |
-| Time to block | From the report to the first block, in bands, split by what blocked first; median and 90th percentile by month |
-| Ahead of the database | Reports whose package was already blocked when they were published, and how far ahead |
-| Beyond the database | Blocks no report covers, by month and class; what the database came to say of Chainguard's own verdicts |
+| Headline | Entries blocked that still have no MAL-ID; the median head start over the MAL-ID where one followed; the share of the database's reports that is blocked |
+| Blocked with no MAL-ID | What was blocked before the database had any report, by the month of the block and by ecosystem: still no MAL-ID, or given one since |
+| How long until a MAL-ID follows | From the block to the database's first report, in bands; and how long the entries still without a MAL-ID have been blocked |
+| What Chainguard's analysis saw in them | The signals of Chainguard's own verdicts on what had no MAL-ID when it was blocked |
+| What the database reports | Reports by month: blocked, partly blocked, not blocked |
+| When the report comes first: time to block | From the report to the first block, in bands, split by what blocked first; median and 90th percentile by month; how many reports were already blocked when published |
 | Not blocked right now | Reports the list does not fully cover today, by age, first reporter and ecosystem |
 | Reports published per month | The database's own volume, by ecosystem or first reporter |
-| Browse, and look up | The records behind any count; one package or one report in full, in order of time |
+| Browse, and look up | The records behind any count, opening on the block list's entries; one package or one report in full, in order of time |
 
 **The block list** (`/chainguard`): its size as it stands, what was added each
-month (by what blocked first, by class, by ecosystem, in the database or not),
+month (by what blocked first, by class, by ecosystem, with a MAL-ID or without),
 the signals of Chainguard's own verdicts, and the list by ecosystem, by source
 and by package. Rows that have left the list are listed too.
 
@@ -64,11 +70,23 @@ print or save as a PDF from the browser.
 source is read, and what none of it can show.
 
 The filters live in the URL, so a view can be shared: date range, ecosystem,
-reporting source, class of block, unit (reports or versions) and anchor (from
-publication or from database entry).
+reporting source, class of block, unit (reports or versions) and anchor (a
+report dated by its publication or by its entry in the database).
 
 ## How it counts
 
+- **No MAL-ID, and the wait for one.** Every entry added to the list in the
+  date range is one of four things. *Still no MAL-ID*: the database has no
+  report for it to this day. *MAL-ID assigned after the block*: its first
+  report is dated after the first block from any source. *MAL-ID was there
+  first*: the report is dated before the block or at the same moment; an entry
+  first put on the list by an import from the database counts here whatever
+  date its report now carries, since the import shows the report existed.
+  *Only a withdrawn MAL-ID*: counted apart. The wait is the time from the
+  first block to the first report, known only for the second group; the
+  median is of the reports that have come and is not a forecast for the
+  entries still waiting. The headline counts malware alone (the class filter's
+  default), because the database does not collect greyware.
 - **Unit.** A report, counted once per package it covers (the default); or
   each version a report names. A report about all versions counts once either way.
 - **Blocked.** A report is blocked when every version it names is on the list,
@@ -88,7 +106,16 @@ publication or from database entry).
   first is counted as "before the report" and is not averaged in as zero or as
   a negative time; the median and the 90th percentile describe the blocks that
   followed their report.
-- **When a list went live.** The block list began in May 2026, and each
+- **What blocked first.** Chainguard's own verdict, an import from the
+  database, a registry takedown, or another source. When several sources flag
+  one version their rows nearly always carry the same time (the time it was
+  first blocked), so the times do not say which was there first. A public
+  source is then taken to have been: the database where its report had arrived
+  by that time, otherwise another public source or the registry. Chainguard's
+  own verdict is counted as first where it stands alone at the earliest time,
+  or beside a report the database did not yet hold, so its share is a floor.
+- **When a list went live.** The block list began in late April 2026 (its
+  first rows are for PyPI, on 22 April; npm followed on 12 May), and each
   ecosystem's list was first filled by importing what the database already
   had. Those rows carry the time of the import, which is not a detection time.
   `live_from` in `configs/sources.yaml` sets the day per ecosystem (npm:
@@ -99,17 +126,24 @@ publication or from database entry).
   the list's first entry. Check the derived days on the block list page before
   relying on a time to block for those ecosystems.
 - **Anchor.** A report's own publication date (the default, and the stricter
-  one: it can precede the report's arrival in the database), or the time the
-  database first took it in.
-- **Class.** The list does not label its entries, so malviz reads the class
-  from each row: greyware when its description or a signal says so; malware
-  when the row names a report, came from the database or a registry takedown,
-  or carries a specific signal; unclassified otherwise. An entry flagged by
-  several rows takes the gravest class. Reports of the database are all malware.
-- **In the database.** An entry of the list is in the database when a report
-  that is not withdrawn covers it, by name and version or by the MAL-ID its row
-  names. Withdrawn reports are loaded and left out; an entry resting only on
-  one is marked.
+  one: it can precede the report's arrival in the database, so it gives
+  Chainguard the shorter head start and the block list less time), or the time
+  the database first took it in, which is when its MAL-ID came to exist. The
+  overview gives the wait for a MAL-ID both ways.
+- **Class.** A row of the list does not state its class, so malviz reads it:
+  greyware when the description or a signal says so; malware when the row
+  names a report or is publicly confirmed (what was imported from the database
+  and from other public sources). A row of Chainguard's own is malware when
+  its description records a decision to block (by Chainguard's decider, by an
+  operator, or by hand) and unclassified otherwise, whatever its signals. A
+  registry's takedown or quarantine with nothing more is unclassified. This
+  reading reproduces the package counts of the API's own statistics (npm,
+  18 December 2026: within 6 packages of 252,628). An entry flagged by several
+  rows takes the gravest class. Reports of the database are all malware.
+- **Has a MAL-ID.** An entry of the list has a MAL-ID when a report that is
+  not withdrawn covers it, by name and version or by the MAL-ID its row names.
+  Withdrawn reports are loaded and left out; an entry resting only on one is
+  marked, and is not counted as having no MAL-ID.
 - **Removed rows.** The API keeps no history. A row present at one full load
   and absent at the next is marked as having left the list at the time of that
   load, and stops counting.
@@ -158,26 +192,42 @@ deploy/compose.yaml    local stack;  deploy/k8s   kustomize base + kind/prod ove
 Prerequisites: Go 1.25+, Node 20.19+ or 22.12+ (required by Vite 8), Docker,
 `chainctl`, and for the cluster path kind and kubectl.
 
-### Dependencies come from Chainguard Libraries
+### Dependencies
 
-The repository configures no package registry. Set up Chainguard Libraries
-once, as documented at <https://edu.chainguard.dev/chainguard/libraries/>:
+The repository configures no package registry; each kind of dependency comes
+from where your own setup points.
 
-- **npm**: run `chainctl auth configure-npm` in `web/`. It writes `web/.npmrc`
-  with a short-lived token; the file is ignored by git and by the Docker
-  build context. Install promptly, and run it again when the token has expired.
-- **Go**: set your Go environment for Chainguard Libraries for Go as that
-  documentation describes (`go env -w`). `make images` passes `GOPROXY`,
-  `GONOSUMDB` and a netrc file (`NETRC=path`) through to the image builds.
-
-Then install. The first run also writes `go.sum` and `web/package-lock.json`,
-which the repository does not have until they are committed:
+- **npm packages come from Chainguard Libraries.** Run
+  `chainctl auth configure-npm` in `web/`, as documented at
+  <https://edu.chainguard.dev/chainguard/libraries/>. It writes `web/.npmrc`
+  with the token of your Chainguard login. The file is ignored by git and by
+  the Docker build context, and is handed to the web image build as a secret.
+  That token lasts an hour at most, after which npm fails with `E401`. The
+  make targets that install from the registry (`test`, `run-web`, `images`,
+  `kind-load`, `kind-redeploy`) renew it first when the registry refuses it;
+  `make npm-auth` does only that, and is what to run before a build that does
+  not go through make, such as Compose. For a credential that lasts up to 30
+  days, run `chainctl auth configure-npm --pull-token` in `web/` instead.
+- **Go modules come from upstream**, through whatever `GOPROXY` your Go
+  environment names. There are two: `github.com/lib/pq` and
+  `gopkg.in/yaml.v3`. `make images` passes `GOPROXY`, `GONOSUMDB` and a netrc
+  file (`NETRC=path`) through to the image builds when they are set.
 
 ```bash
-go mod tidy                     # github.com/lib/pq, gopkg.in/yaml.v3
-(cd web && npm install)
-make test                       # go test, go vet, and the frontend type-check
+make test                       # installs the frontend toolchain from the lockfile; go test, go vet, type-check
 ```
+
+**The lockfile holds no tarball addresses.** `web/package-lock.json` pins
+versions and integrity hashes but has no `resolved` entries, so npm asks the
+configured registry where each package is. This is deliberate: Chainguard
+Libraries serves the packages it passes on from upstream under a second path
+(`/javascript-upstream/`), and npm 12, which the web image builds with,
+refuses a lockfile address outside the registry's own path (`EALLOWREMOTE`).
+The Makefile sets `npm_config_omit_lockfile_registry_resolved` for every npm
+command it runs. If you add or update a package with npm yourself, pass
+`--omit-lockfile-registry-resolved`; to repair a lockfile that has addresses
+in it, run `npm install --package-lock-only --omit-lockfile-registry-resolved`
+in `web/`.
 
 ### Load and run
 
@@ -213,7 +263,8 @@ token from the environment is refused, the load stops and says so.
 
 With Compose: `docker compose -f deploy/compose.yaml up --build`, then
 `CHAINGUARD_TOKEN=$(chainctl auth token) docker compose -f deploy/compose.yaml run --rm ingest all`;
-the UI is on <http://localhost:8001>. The web image needs `web/.npmrc` (above).
+the UI is on <http://localhost:8001>. The web image needs `web/.npmrc` with a
+token that is still good: run `make npm-auth` first (above).
 
 The ports differ from vulnviz's, so both can run side by side: database 5434,
 API 8081, Vite 5174, web 8001.
@@ -285,16 +336,23 @@ Shared parameters: `from`, `to` (`YYYY-MM`), `ecosystem` (comma-separated),
 | `unblocked` | Not blocked right now, by age, ecosystem and first reporter (no date range) |
 | `reports/monthly?by=ecosystem\|origin\|status` | The database's volume by month |
 | `reporters` | Reports by contributing source and by vendor named; public lists against the database and the list |
-| `beyond/monthly` | Blocks with no report, by month and class; Chainguard's own verdicts against the database |
+| `beyond/monthly` | What was added to the list by what the database had for it (no MAL-ID, MAL-ID after the block, MAL-ID first, withdrawn only): totals with the median and 90th percentile wait, by month, by ecosystem, by class, and the waits and the time blocked so far in bands |
 | `blocks/summary` | The list as it stands: totals, by ecosystem, by class, by source, removed rows |
 | `blocks/monthly?by=kind\|class\|ecosystem\|database` | What was added each month |
-| `signals/monthly` | Signals of Chainguard's own verdicts by month |
+| `signals/monthly?database=` | Signals of Chainguard's own verdicts by month; with `database=ahead`, only on what had no MAL-ID when it was blocked |
 | `breakdown?q=&sort=&database=&page=` | The list by package |
 | `records?kind=reports\|blocks\|removed` | The records behind a count; every chart's filter has a parameter (`status`, `timed`, `band`, `lead_band`, `age`, `first_kind`, `first_origin`, `database`, `by`, `source`, `signal`, `scope`, `month`, `dated=false`, `q`, `sort`, `dir`, `page`, `limit`) |
 | `packages?q=&ecosystem=` | Package names matching a fragment |
 | `package?ecosystem=&name=` | One package: its reports, every row of the list for it, the public lists that name it |
 | `mal/{id}` | One report in full, with what the list has for it |
 | `report` | Every figure of a period in one document, composed from the endpoints above |
+
+`database` on `records` and `signals/monthly` takes `listed` (has a MAL-ID),
+`beyond` (none), `later` (assigned after the block), `already` (there first),
+`ahead` (`beyond` and `later` together) or `withdrawn`; `breakdown` takes
+`listed` or `beyond`. On `records?kind=blocks`, `lead_band` narrows `later` to
+one band of the wait, `age` narrows to how long ago the entry was first
+blocked, and `sort=wait` orders by the wait.
 
 `/healthz` and `/readyz` are for probes.
 
@@ -317,28 +375,47 @@ Shared parameters: `from`, `to` (`YYYY-MM`), `ecosystem` (comma-separated),
 
 ## Known limitations
 
-- **The block list has history from May 2026 only**, and what was imported in
+- **The block list has history from late April 2026 only**, and what was imported in
   bulk since then carries the time of the import, not of a detection. Time to
   block leaves those out, so it rests on the recent months alone.
 - **A block is a row on a list, not a refusal.** malviz reads the global list.
   It holds nothing about what any organization tried to install or was refused.
+- **No MAL-ID does not mean unknown to everyone.** The MAL-ID database is one
+  public record. A package it has no report for can still be known to its
+  registry, in a vendor's own feed or in a researcher's post. The figures say
+  what the database lacks, not what every other tool misses.
+- **The wait for a MAL-ID is known only where one has come.** The median
+  describes the reports that followed a block. The entries still waiting are
+  shown beside it and are not in it.
 - **Greyware has no public counterpart.** Much of what Chainguard adds on its
-  own verdict is greyware, which the database does not collect, so "beyond the
-  database" is not a measure of what others miss.
+  own verdict is greyware, which the database does not collect, so the
+  headline counts malware alone and gives the other classes side by side.
+- **Chainguard's verdicts before September 2026 record no decision** in the
+  list, so what they blocked is unclassified unless a public source confirmed
+  it, and is left out while the class filter is on malware. The malware
+  figures for those months are low for that reason.
 - **A vendor named in a report is not that vendor's product.** It says who
   found or wrote about a package. What Socket, Sonatype Nexus or JFrog
   Artifactory block, and when, is not public; comparing products would need
   their data and their consent.
 - **JFrog's public list is narrow and closed**: packages without versions,
   only what JFrog's researchers disclosed, and frozen at 10 May 2026, before
-  the block list began. There is no time to compare.
+  any ecosystem's block list went live. There is no time to compare.
 - **The database's dates are its reporters' dates.** Neither anchor is the
   moment a package became dangerous. That would need each registry's own
   publication time (npm keeps it after a takedown), which malviz does not load.
+- **A report that names no package is left out.** The database has begun to
+  hold reports about a git repository alone (one when malviz was built). The
+  load names each one it leaves out in its log.
 - **Removals are seen late.** A row removed from the list is noticed only at
   the next full load, and one that came and went between two loads is never seen.
-- **The classes are malviz's reading** of signals and descriptions, and can be
-  wrong for a given entry. Compare the class totals with the API's own
-  statistics after changing the rules, then run `ingest reclassify`.
+- **The classes are malviz's reading** of each row, made to agree with the
+  API's statistics (`/libraries/v1/malware/blocklist/statistics?ecosystem=npm`),
+  which count packages: malware first, then unclassified, then greyware. Only
+  npm was compared. The rows of Chainguard's earlier pipeline (the last is
+  from 2 September 2026) record no decision, so what it found is unclassified
+  unless a public source confirmed it, and is left out while the class filter
+  is on malware. After changing the rule, compare again and run
+  `ingest reclassify`.
 - **Unattended loads need an identity** that malviz does not set up (see
   [Running the loads unattended](#running-the-loads-unattended)).

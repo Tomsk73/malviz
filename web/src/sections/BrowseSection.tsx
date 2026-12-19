@@ -7,7 +7,7 @@ import { dateTime, int, monthLabel } from '../format'
 import { ExplainLink } from '../explain'
 import { Section } from './Section'
 import { MalDetailRow, PackageDetailRow } from './Cards'
-import { StatusMark, lagText, leadText, untimedTitle } from './marks'
+import { StatusMark, lagText, untimedTitle, waitText } from './marks'
 
 const PAGE = 50
 
@@ -28,8 +28,13 @@ function DebouncedInput({ value, onCommit, ...rest }: { value: string; onCommit:
 
 const listName: Record<Browse['kind'], string> = { reports: 'Reports', blocks: 'Block list entries', removed: 'Entries that left the list' }
 const databaseLabel: Record<string, string> = {
-  listed: 'In the database', beyond: 'Not in the database', later: 'Reported after Chainguard’s verdict',
-  already: 'Reported before Chainguard’s verdict', withdrawn: 'Rests on a withdrawn report',
+  ahead: 'Blocked before any MAL-ID', beyond: 'Still no MAL-ID', later: 'MAL-ID assigned after the block',
+  already: 'MAL-ID was there first', listed: 'Has a MAL-ID', withdrawn: 'Only a withdrawn MAL-ID',
+}
+/** The same, as they read inside the line that states what a list holds. */
+const databaseWords: Record<string, string> = {
+  ahead: 'blocked before any MAL-ID', beyond: 'still no MAL-ID', later: 'MAL-ID assigned after the block',
+  already: 'MAL-ID was there first', listed: 'has a MAL-ID', withdrawn: 'only a withdrawn MAL-ID',
 }
 interface Col { key: string; label: string; sort?: string; num?: boolean; title?: string }
 
@@ -48,8 +53,9 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
   const own = blocks && b.by === 'own_at'
   const anyDate = b.anyDate && !b.month
 
+  const ecosystem = b.ecosystem || f.ecosystem
   const params: Record<string, string | undefined> = {
-    ...base, kind: b.kind,
+    ...base, kind: b.kind, ecosystem: ecosystem || undefined,
     ...(reports ? {
       status: b.status || undefined, timed: b.timed || undefined, band: b.band || undefined, lead_band: b.leadBand || undefined,
       age: b.age || undefined, first_kind: b.firstKind || undefined, first_origin: b.firstOrigin || undefined, vendor: b.vendor || undefined,
@@ -59,7 +65,7 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
     }),
     ...(blocks ? {
       database: b.database || undefined, by: b.by || undefined, source: b.source || undefined, signal: b.signal || undefined,
-      scope: b.scope || undefined, first_kind: b.firstKind || undefined,
+      scope: b.scope || undefined, first_kind: b.firstKind || undefined, lead_band: b.leadBand || undefined, age: b.age || undefined,
     } : {}),
     month: b.kind === 'removed' ? undefined : b.month || undefined,
     dated: b.kind !== 'removed' && anyDate ? 'false' : undefined,
@@ -91,9 +97,9 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
     { key: 'origin', label: 'First reported by' },
   ] : blocks ? [
     { key: 'eco', label: 'Ecosystem' }, { key: 'name', label: 'Package', sort: 'name' }, { key: 'version', label: 'Version' },
-    { key: 'blocked', label: 'First blocked', sort: 'blocked_at' }, { key: 'by', label: 'By' }, { key: 'class', label: 'Counted as' },
-    { key: 'signals', label: 'Signals' }, { key: 'database', label: 'MAL-ID database' },
-    { key: 'lead', label: 'Chainguard’s verdict', sort: 'lead', num: true, title: 'How long before or after the database’s report Chainguard’s own verdict was made' },
+    { key: 'blocked', label: 'First blocked', sort: 'blocked_at' }, { key: 'by', label: 'By' }, { key: 'database', label: 'MAL-ID' },
+    { key: 'wait', label: 'Report came', sort: 'wait', num: true, title: `How long after the first block the database’s first report ${f.anchor === 'published' ? 'was published' : 'arrived'}, or how long before it` },
+    { key: 'class', label: 'Counted as' }, { key: 'signals', label: 'Signals' },
   ] : [
     { key: 'eco', label: 'Ecosystem' }, { key: 'name', label: 'Package', sort: 'name' }, { key: 'version', label: 'Version' },
     { key: 'source', label: 'Source' }, { key: 'class', label: 'Counted as' }, { key: 'blocked', label: 'Blocked', sort: 'blocked_at' },
@@ -106,7 +112,7 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
     ? (byReport ? (one ? 'report' : 'reports') : (one ? 'reported version' : 'reported versions'))
     : blocks ? (one ? 'entry of the block list' : 'entries of the block list') : (one ? 'row that left the list' : 'rows that left the list')
   const range = `${monthLabel(f.from)} to ${monthLabel(f.to)}`
-  const scope: string[] = [f.ecosystem || (reports && !b.unserved ? 'ecosystems the block list covers' : 'every ecosystem')]
+  const scope: string[] = [ecosystem || (reports && !b.unserved ? 'ecosystems the block list covers' : 'every ecosystem')]
   if (reports) {
     if (b.status) scope.push(b.status === 'unblocked' ? 'not fully blocked' : statusLabel[b.status].toLowerCase())
     if (b.timed) scope.push(b.timed === 'true' ? 'timed' : 'not timed')
@@ -122,7 +128,9 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
   } else {
     scope.push(cls === 'all' ? 'every class' : `counted as ${classLabel[cls].toLowerCase()}`)
     if (blocks) {
-      if (b.database) scope.push(databaseLabel[b.database].toLowerCase())
+      if (b.database) scope.push(databaseWords[b.database])
+      if (b.leadBand) scope.push(`report came ${(meta.lead_bands.find(x => x.id === b.leadBand)?.label ?? b.leadBand).toLowerCase()} after the block`)
+      if (b.age) scope.push(`first blocked ${(meta.age_bands.find(x => x.id === b.age)?.label ?? b.age).toLowerCase()} ago`)
       if (b.scope) scope.push(b.scope === 'package' ? 'whole packages' : 'single versions')
       if (b.firstKind) scope.push(`first on the list by ${kindWords[b.firstKind] ?? b.firstKind}`)
       if (b.source) scope.push(`flagged by ${sourceName(meta, 'block_source', b.source)}`)
@@ -186,14 +194,14 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
           <td>{r.package_wide ? <span className="more">whole package</span> : <span className="clip" title={r.version}>{r.version}</span>}</td>
           <td>{dateTime(r.blocked_at)}</td>
           <td title={r.sources.map(s => sourceName(meta, 'block_source', s)).join(', ')}>{kindShort[r.first_kind] ?? r.first_kind}{others > 0 && <span className="more"> +{others}</span>}</td>
-          <td>{classLabel[r.class] ?? r.class}</td>
-          <td><span className="clip" title={r.signals.join(', ')}>{r.signals.join(', ') || more}</span></td>
           <td>
             {r.in_database
               ? <>{r.mal_ids[0] ?? 'Reported'}{r.mal_ids.length > 1 && <span className="more"> +{r.mal_ids.length - 1}</span>}</>
-              : r.on_withdrawn ? <span className="more">withdrawn report only</span> : <span className="more">not reported</span>}
+              : r.on_withdrawn ? <span className="more">withdrawn only</span> : <span className="more">none</span>}
           </td>
-          <td className="num">{leadText(r.lead_hours)}</td>
+          <td className="num">{r.in_database ? waitText(r.wait_hours, r.in_database, r.first_kind) : more}</td>
+          <td>{classLabel[r.class] ?? r.class}</td>
+          <td><span className="clip" title={r.signals.join(', ')}>{r.signals.join(', ') || more}</span></td>
         </tr>
         {expanded && <tr className="detail-row"><td colSpan={cols.length}><PackageDetailRow ecosystem={r.ecosystem} name={r.name} meta={meta} /></td></tr>}
       </Fragment>
@@ -265,9 +273,9 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
         {blocks && (
           <>
             <label>
-              <span className="sr-only">In the MAL-ID database</span>
-              <select className="select" value={b.database} onChange={e => set({ database: e.target.value })}>
-                <option value="">In the database or not</option>
+              <span className="sr-only">MAL-ID</span>
+              <select className="select" value={b.database} onChange={e => set({ database: e.target.value, ...(e.target.value === 'later' ? {} : { leadBand: '' }) })}>
+                <option value="">With a MAL-ID or without</option>
                 {Object.entries(databaseLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
@@ -310,8 +318,11 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
           </label>
         )}
         {b.kind !== 'removed' && b.month && tag(<>{reports ? anchorLabel(f) : own ? 'Verdict made' : 'Added'} in {monthLabel(b.month)}</>, { month: '' })}
+        {b.ecosystem && tag(<>{b.ecosystem}</>, { ecosystem: '' })}
         {reports && b.leadBand && tag(<>Ahead of the report: {(meta.lead_bands.find(x => x.id === b.leadBand)?.label ?? b.leadBand).toLowerCase()}</>, { leadBand: '' })}
         {reports && b.age && tag(<>{b.age === 'pre' ? 'Published before the list went live' : `Published ${(meta.age_bands.find(x => x.id === b.age)?.label ?? b.age).toLowerCase()} ago`}</>, { age: '' })}
+        {blocks && b.leadBand && tag(<>Report came {(meta.lead_bands.find(x => x.id === b.leadBand)?.label ?? b.leadBand).toLowerCase()} after the block</>, { leadBand: '' })}
+        {blocks && b.age && tag(<>First blocked {(meta.age_bands.find(x => x.id === b.age)?.label ?? b.age).toLowerCase()} ago</>, { age: '' })}
         {reports && b.firstOrigin && tag(<>First reported by {sourceName(meta, 'origin', b.firstOrigin)}</>, { firstOrigin: '' })}
         {reports && b.origin && tag(<>Reported by {sourceName(meta, 'origin', b.origin)}</>, { origin: '' })}
         {reports && b.vendor && tag(<>Names {sourceName(meta, 'vendor', b.vendor)}</>, { vendor: '' })}

@@ -9,17 +9,23 @@ import { Section } from './Section'
 import { HBars } from '../charts/HBars'
 import { DataTable } from '../charts/DataTable'
 
-/** The reasons Chainguard's own verdicts give. A verdict with several signals counts under each. */
-export function SignalsSection({ f, onDrill }: { f: Filters; onDrill: Drill }) {
-  const { data, loading, error } = useGet<{ series: Series; summary: { entries: number } }>('/api/v1/signals/monthly', apiParams(f))
+/**
+ * The reasons Chainguard's own verdicts give. A verdict with several signals counts under each. With ahead, only
+ * the verdicts on what had no MAL-ID when it was blocked.
+ */
+export function SignalsSection({ f, onDrill, ahead }: { f: Filters; onDrill: Drill; ahead?: boolean }) {
+  const { data, loading, error } = useGet<{ series: Series; summary: { entries: number } }>('/api/v1/signals/monthly', { ...apiParams(f), database: ahead ? 'ahead' : undefined })
   const months = useMemo(() => monthsBetween(f.from, f.to), [f.from, f.to])
   const values = useMemo(() => seriesValues(data?.series), [data])
   const keys = data?.series.keys ?? []
   const entries = data?.summary.entries ?? 0
+  const cls = f.cls === 'all' ? '' : `, counted as ${classLabel[f.cls].toLowerCase()}`
 
   return (
-    <Section id="signals" title="Signals of Chainguard’s own verdicts" explain="classes"
-      lede={<>What Chainguard’s analysis said of the versions it blocked on its own verdict in the date range{f.cls === 'all' ? '' : `, counted as ${classLabel[f.cls].toLowerCase()}`}. A verdict with several signals counts under each.</>}
+    <Section id="signals" title={ahead ? 'What Chainguard’s analysis saw in them' : 'Signals of Chainguard’s own verdicts'} explain="signals"
+      lede={ahead
+        ? <>The signals Chainguard’s analysis recorded in its own verdicts on what was blocked before any MAL-ID existed{cls}. A verdict with several signals counts under each.</>
+        : <>What Chainguard’s analysis said of the versions it blocked on its own verdict in the date range{cls}. A verdict with several signals counts under each.</>}
       table={<DataTable caption="Signals by month" rows={months.map(m => ({ month: monthLabel(m), ...values[m] }))} columns={[
         { key: 'month', label: 'Verdict made' },
         ...keys.map(k => ({ key: k.key, label: k.key, num: true, format: (v: unknown) => int((v as number) ?? 0) }))]} />}>
@@ -32,7 +38,7 @@ export function SignalsSection({ f, onDrill }: { f: Filters; onDrill: Drill }) {
               categories={keys.map(k => `${k.key}${k.key === 'Other' ? '' : ` (${share(k.total, entries)})`}`)}
               groups={[{ key: 'n', label: 'Verdicts', color: 'var(--s1)', values: keys.map(k => k.total) }]}
               selectHint="Select to list these"
-              onSelect={c => { if (keys[c].key !== 'Other') onDrill({ kind: 'blocks', by: 'own_at', signal: keys[c].key }) }} />}
+              onSelect={c => { if (keys[c].key !== 'Other') onDrill({ kind: 'blocks', by: 'own_at', signal: keys[c].key, database: ahead ? 'ahead' : '' }) }} />}
       </div>
     </Section>
   )

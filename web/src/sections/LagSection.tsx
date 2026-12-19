@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { LagDistribution, LagMonth, useGet } from '../api'
+import { CoverageSummary, LagDistribution, LagMonth, useGet } from '../api'
 import { Filters, anchorLabel, anchorWords, apiParams, unitNoun } from '../filters'
 import { Drill } from '../browse'
 import { kindColor, kindLabel, kinds } from '../palette'
 import { days, duration, int, monthLabel, monthsBetween, share } from '../format'
+import { ExplainLink } from '../explain'
 import { Section } from './Section'
 import { HBars } from '../charts/HBars'
 import { MultiLine } from '../charts/MultiLine'
@@ -15,6 +16,7 @@ export function LagSection({ f, onDrill }: { f: Filters; onDrill: Drill }) {
   const params = apiParams(f)
   const dist = useGet<LagDistribution>('/api/v1/lag/distribution', params)
   const monthly = useGet<{ rows: LagMonth[] }>('/api/v1/lag/monthly', params)
+  const c = useGet<CoverageSummary>('/api/v1/coverage/summary', params).data?.summary
   const months = useMemo(() => monthsBetween(f.from, f.to), [f.from, f.to])
   const bands = dist.data?.rows ?? []
   const total = dist.data?.total ?? 0
@@ -31,7 +33,7 @@ export function LagSection({ f, onDrill }: { f: Filters; onDrill: Drill }) {
   const counts = Object.fromEntries(rows.map(r => [r.month, r.timed - r.before]))
 
   return (
-    <Section id="lag" title="Time to block" explain="time-to-block"
+    <Section id="lag" title="When the report comes first: time to block" explain="time-to-block"
       lede={<>From {anchorWords(f)} to the first block of what it reports, for {f.unit === 'report' ? 'reports' : 'versions'} published once the list was live. A block that came before the report is counted apart, not as a time of zero.</>}
       table={<DataTable caption="Time to block by month" rows={rows.map(r => ({ ...r, month: monthLabel(r.month), after: r.timed - r.before }))} columns={[
         { key: 'month', label: anchorLabel(f) }, { key: 'timed', label: 'Timed', num: true, format: v => int(v as number) },
@@ -48,7 +50,7 @@ export function LagSection({ f, onDrill }: { f: Filters; onDrill: Drill }) {
           {total === 0 && !dist.loading
             ? <p className="empty-note">No blocked report in this range was published after its ecosystem’s list went live.</p>
             : <HBars title="Timed reports by time to block" mode="stacked" categories={bands.map(b => `${b.label} (${share(b.n, total)})`)} groups={groups}
-                selectHint="Select to list these" onSelect={(c, g) => onDrill({ timed: 'true', band: bands[c].band, firstKind: g == null ? '' : groups[g].key })} />}
+                selectHint="Select to list these" onSelect={(c, g) => onDrill({ kind: 'reports', timed: 'true', band: bands[c].band, firstKind: g == null ? '' : groups[g].key })} />}
         </div>
         <div className={`chart${monthly.loading ? ' loading' : ''}`}>
           <p className="chart-title">By month</p>
@@ -60,6 +62,18 @@ export function LagSection({ f, onDrill }: { f: Filters; onDrill: Drill }) {
             ]} />
         </div>
       </div>
+      {c && (c.before > 0 || c.untimed > 0) && (
+        <p className="rank-foot">
+          {c.before > 0 && <>
+            <button type="button" className="link" onClick={() => onDrill({ kind: 'reports', timed: 'true', band: 'before' })}>{int(c.before)}</button> of
+            the {int(c.timed)} timed {unitNoun(f, c.timed)} ({share(c.before, c.timed)}) were already blocked when the report was published, a median of {duration(c.median_lead_hours)} ahead.{' '}
+          </>}
+          {c.untimed > 0 && <>
+            <button type="button" className="link" onClick={() => onDrill({ kind: 'reports', status: 'blocked', timed: 'false' })}>{int(c.untimed)}</button> blocked {unitNoun(f, c.untimed)} are
+            not timed: they were published before their ecosystem’s list went live, so the time of their block is the time of an import. <ExplainLink topic="live" />
+          </>}
+        </p>
+      )}
     </Section>
   )
 }

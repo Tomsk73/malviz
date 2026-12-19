@@ -18,7 +18,11 @@ func TestShippedConfig(t *testing.T) {
 		"osv":                   KindReference,
 		"ossf-commits":          KindReference,
 		"npm-registry-takedown": KindTakedown,
-		"a-source-not-listed":   KindOther,
+		"pypi-quarantine":       KindTakedown,
+		// Named, and neither Chainguard's own nor the MAL-ID database.
+		"Datadog":             KindOther,
+		"ghsa":                KindOther,
+		"a-source-not-listed": KindOther,
 	} {
 		if got := cfg.Blocklist.Kind(source); got != want {
 			t.Errorf("Kind(%q) = %q, want %q", source, got, want)
@@ -26,6 +30,10 @@ func TestShippedConfig(t *testing.T) {
 	}
 	if cfg.Blocklist.StartTime().IsZero() {
 		t.Error("the block list has no start date")
+	}
+	// The list's first rows are from 22 April 2026: a later start would leave them to the fallback.
+	if first := "2026-04-22"; cfg.Blocklist.Start > first {
+		t.Errorf("blocklist.start is %s, after the list's first rows (%s)", cfg.Blocklist.Start, first)
 	}
 	if got := cfg.Blocklist.LiveFrom["npm"]; got != "2026-05-29" {
 		t.Errorf("live_from for npm = %q, want 2026-05-29", got)

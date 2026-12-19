@@ -105,6 +105,7 @@ WITH live AS (
            min(blocked_at) FILTER (WHERE kind = 'own') AS own_at,
            min(blocked_at) FILTER (WHERE kind = 'reference') AS ref_at,
            min(blocked_at) FILTER (WHERE kind = 'takedown') AS takedown_at,
+           min(blocked_at) FILTER (WHERE kind = 'other') AS other_at,
            (array_agg(kind ORDER BY blocked_at NULLS LAST, kind))[1] AS first_kind,
            CASE WHEN bool_or(class = 'malware') THEN 'malware'
                 WHEN bool_or(class = 'greyware') THEN 'greyware'
@@ -166,7 +167,20 @@ INSERT INTO fact_block (ecosystem, name, pkg_key, ver_key, version, package_wide
                         first_kind, class, sources, kinds, signals, mal_ids, in_database, on_withdrawn,
                         mal_published, mal_imported, mal_origin, lead_hours, lead_hours_imp)
 SELECT ecosystem, name, pkg_key, ver_key, version, package_wide, blocked_at, own_at, ref_at, takedown_at,
-       first_kind, class, sources, kinds, signals, mal_ids,
+       -- What blocked it first. The rows of several sources for one version
+       -- usually carry one time, the version's own, so the times do not say
+       -- which source came first. A public source is then taken to have: the
+       -- database where its report had arrived by that time, otherwise
+       -- another public source or the registry. Chainguard's own verdict is
+       -- credited where it stands alone at the earliest time, or beside a
+       -- report the database did not yet hold, so its count is a floor.
+       CASE WHEN blocked_at IS NULL THEN first_kind
+            WHEN ref_at = blocked_at AND (kinds = ARRAY['reference'] OR (mal_imported IS NOT NULL AND blocked_at >= mal_imported)) THEN 'reference'
+            WHEN other_at = blocked_at THEN 'other'
+            WHEN takedown_at = blocked_at THEN 'takedown'
+            WHEN own_at = blocked_at THEN 'own'
+            ELSE first_kind END,
+       class, sources, kinds, signals, mal_ids,
        -- A row imported from the database is in the database, whether or not
        -- its report could be found, unless that report has been withdrawn.
        reported OR (ref_at IS NOT NULL AND NOT withdrawn),

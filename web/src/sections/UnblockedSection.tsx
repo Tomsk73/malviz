@@ -55,7 +55,7 @@ export function UnblockedSection({ f, meta, onDrill }: { f: Filters; meta: Meta;
             ? <p className="empty-note">Nothing the database reports for the ecosystems in view is left unblocked.</p>
             : <HBars title="Reports not blocked, by how long ago they were published" mode="stacked" categories={ages.map(a => a.label)} groups={ageGroups}
                 selectHint="Select to list these"
-                onSelect={(c, g) => onDrill({ status: g == null ? 'unblocked' : ageGroups[g].key, anyDate: true, age: ages[c].band })} />}
+                onSelect={(c, g) => onDrill({ kind: 'reports', status: g == null ? 'unblocked' : ageGroups[g].key, anyDate: true, age: ages[c].band })} />}
         </div>
         <div className={`chart${loading ? ' loading' : ''}`}>
           <p className="chart-title">{by === 'origin' ? 'By the source that reported first' : 'By ecosystem'}</p>
@@ -68,7 +68,7 @@ export function UnblockedSection({ f, meta, onDrill }: { f: Filters; meta: Meta;
             : <HBars title={`Reports not blocked, by ${by === 'origin' ? 'first reporter' : 'ecosystem'}`} mode="stacked" categories={shown.map(r => r.label)}
                 groups={[{ key: 'n', label: 'Not fully blocked', color: by === 'origin' ? 'var(--s7)' : 'var(--s2)', values: shown.map(r => r.n) }]}
                 selectHint={by === 'origin' ? 'Select to list these' : undefined}
-                onSelect={by === 'origin' ? c => onDrill({ status: 'unblocked', anyDate: true, firstOrigin: shown[c].key }) : undefined} />}
+                onSelect={by === 'origin' ? c => onDrill({ kind: 'reports', status: 'unblocked', anyDate: true, firstOrigin: shown[c].key }) : undefined} />}
         </div>
       </div>
     </Section>

@@ -1,7 +1,7 @@
 import { Route, RouteLink, leftPage } from '../route'
 
 const pages: { to: Route; label: string }[] = [
-  { to: { page: 'overview' }, label: 'Against the MAL-ID database' },
+  { to: { page: 'overview' }, label: 'Ahead of the MAL-ID database' },
   { to: { page: 'chainguard' }, label: 'The block list' },
   { to: { page: 'reporters' }, label: 'Reporters and vendors' },
 ]

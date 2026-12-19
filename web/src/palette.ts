@@ -29,8 +29,19 @@ export const classSeries = classes.map(c => ({ key: c, label: classLabel[c], col
 
 /** Whether the database has what the list blocks. */
 export const databaseSeries = [
-  { key: 'listed', label: 'In the database', color: 'var(--s7)' },
-  { key: 'beyond', label: 'Not in the database', color: 'var(--s1)' },
+  { key: 'listed', label: 'Has a MAL-ID', color: 'var(--s7)' },
+  { key: 'beyond', label: 'No MAL-ID', color: 'var(--s1)' },
+  { key: 'withdrawn', label: 'Only a withdrawn MAL-ID', color: 'var(--sev-unknown)' },
+]
+
+/**
+ * What was blocked before the database reported it: still without a report, in Chainguard's violet, or reported
+ * since. The two are neighbours in every stack they share, and are the first two slots of the validated order.
+ */
+export const aheadColor = { none: 'var(--s1)', later: 'var(--s2)' }
+export const aheadSeries = [
+  { key: 'none', label: 'Still no MAL-ID', color: aheadColor.none },
+  { key: 'later', label: 'MAL-ID assigned after the block', color: aheadColor.later },
 ]
 
 const ecosystemSlot: Record<string, number> = { npm: 2, PyPI: 7, Go: 3, Maven: 4, NuGet: 5, 'crates.io': 6, RubyGems: 8 }
