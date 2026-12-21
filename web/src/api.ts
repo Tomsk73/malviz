@@ -84,18 +84,27 @@ export interface PackageRow {
   class: string; in_database: boolean; own: boolean; reference: boolean; takedown: boolean
 }
 export interface Page<T> { rows: T[]; total: number; limit: number; offset: number }
-/** A report of the database (or one version it names) with what the block list has for it. lag_hours is negative when the block came first. */
+/**
+ * A report of the database (or one version it names) with what the block list has for it. lag_hours is negative
+ * when the block came first. origins are the sources that contributed the report, in the order they did; credits
+ * the names and contacts it credits; vendors the configured vendors it names, and credited those of them it credits.
+ */
 export interface ReportRecord {
   mal_id: string; ecosystem: string; name: string; version: string; all_versions: boolean; published: string | null; imported: string | null
   status: string; blocked_at: string | null; own_at: string | null; ref_at: string | null; first_kind: string; timed: boolean
-  lag_hours: number | null; first_origin: string; origins: string[]; vendors: string[]; versions?: number; versions_blocked?: number
+  lag_hours: number | null; first_origin: string; origins: string[]; credits: string[]; vendors: string[]; credited: string[]
+  versions?: number; versions_blocked?: number
 }
-/** One entry of the block list: a version, or a whole package. wait_hours runs from its first block to the database's first report of it: positive when the block came first. */
+/**
+ * One entry of the block list: a version, or a whole package. wait_hours runs from its first block to the
+ * database's first report of it: positive when the block came first. mal_origins, mal_credits, mal_vendors and
+ * mal_credited say who reported it, across the reports in mal_ids.
+ */
 export interface BlockRecord {
   ecosystem: string; name: string; version: string; package_wide: boolean; blocked_at: string | null; own_at: string | null
   ref_at: string | null; takedown_at: string | null; first_kind: string; class: string; sources: string[]; signals: string[]
   mal_ids: string[]; in_database: boolean; on_withdrawn: boolean; mal_published: string | null; mal_imported: string | null
-  mal_origin: string; wait_hours: number | null
+  mal_origin: string; wait_hours: number | null; mal_origins: string[]; mal_credits: string[]; mal_vendors: string[]; mal_credited: string[]
 }
 /** One row of the block list as the API lists it: one source's flag on a version or package. */
 export interface BlockRow {
@@ -105,7 +114,7 @@ export interface BlockRow {
 export interface PackageHit { ecosystem: string; name: string; reported: boolean; blocked: boolean }
 export interface PackageReport {
   mal_id: string; name: string; all_versions: boolean; published: string | null; modified: string | null; imported: string | null
-  withdrawn: string | null; summary: string; origins: string[]; first_origin: string; vendors: string[]; credits: string[]
+  withdrawn: string | null; summary: string; origins: string[]; first_origin: string; vendors: string[]; credited: string[]; credits: string[]
   status: string | null; blocked_at: string | null; own_at: string | null; ref_at: string | null; first_kind: string | null; timed: boolean | null
   lag_hours: number | null; lag_hours_imp: number | null; versions: number | null; versions_blocked: number | null
 }

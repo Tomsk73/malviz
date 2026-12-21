@@ -443,13 +443,20 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
             </p>
             <dl>
               <dt>Reports</dt>
-              <dd>Reports of the database with what the block list has for each. Open one for the report in full: who contributed it and when, each package it covers, and every row of the list for those packages.</dd>
+              <dd>
+                Reports of the database with what the block list has for each. “Reported by” names everyone the report is attributed to. First
+                every source that contributed it to the database, in the order they did. Then everyone else the report credits, marked “credited”,
+                and any of the vendors looked for that one of its references points to, marked “cited”. A party that is both a source and credited
+                is named once. See <See id="reporters" /> for what being named does and does not say. Open a report for all of it in full: who
+                contributed it and when, each package it covers, and every row of the list for those packages.
+              </dd>
               <dt>Block list entries</dt>
               <dd>
                 Each version or whole package on the list once, with the sources that flagged it and its MAL-ID, if it has one. The overview opens on these.
                 “Report came” says how the database’s first report stands to the block: how long after it, how long before it, or “report first” where the
-                list took the entry from the database. It is empty where there is no MAL-ID. The list can be narrowed to any of the states
-                under <See id="beyond" />, and sorted by the wait. Open an entry for the package in full.
+                list took the entry from the database. It is empty where there is no MAL-ID. “Reported by” names who gave the entry its MAL-ID, in
+                the same way as for a report. The list can be narrowed to any of the states under <See id="beyond" />, and sorted by the wait. Open
+                an entry for the package in full.
               </dd>
               <dt>Entries that left the list</dt>
               <dd>Rows found gone at a full load. See <See id="removed" />.</dd>

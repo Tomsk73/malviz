@@ -230,6 +230,9 @@ table.data td .clip { display: inline-block; max-width: 340px; overflow: hidden;
 /* The open list has a status column as well, so both clipped columns give up some width. */
 .browse-table.with-status td .clip { max-width: 215px; }
 table.data td .more { color: var(--ink-3); }
+/* Who reported a MAL-ID can be a long list. Every name is shown, so the list wraps where a longer text would be cut short. */
+table.data td .reported-by { display: inline-block; width: max-content; max-width: 300px; white-space: normal; vertical-align: top; }
+.reported-by .more { color: var(--ink-3); }
 table.data td.none { color: var(--ink-3); white-space: normal; padding: 22px 12px; }
 table.data tr.expanded > td { background: var(--wash); border-bottom-color: transparent; }
 table.data tr.detail-row > td { white-space: normal; padding: 4px 12px 16px; background: var(--wash); }

@@ -173,7 +173,8 @@ func (p params) reportRecords() (string, *where, error) {
 		w.add("(lower(name) LIKE ? OR lower(mal_id) = ?)", contains(v), strings.ToLower(v))
 	}
 	q := `SELECT mal_id, ecosystem, name, version, all_versions, published, imported, status, blocked_at, own_at, ref_at,
-       first_kind, timed, ` + lag + ` AS lag_hours, first_origin, origins, vendors`
+       first_kind, timed, ` + lag + ` AS lag_hours, first_origin, origins, vendors,
+       ` + across("credits", "ARRAY[f.mal_id]") + ` AS credits, ` + creditedOf("ARRAY[f.mal_id]") + ` AS credited`
 	if p.Unit == facts.UnitReport {
 		q += `, versions, versions_blocked`
 	}
@@ -253,10 +254,32 @@ func (p params) blockRecords() (string, *where, error) {
 	if v := p.get("q"); v != "" {
 		w.add("lower(name) LIKE ?", contains(v))
 	}
+	// Who reported it, across the reports that speak for it: the sources that
+	// contributed them, the names and contacts they credit, and the vendors
+	// they name.
+	const ids = "fact_block.mal_ids"
 	return `SELECT ecosystem, name, version, package_wide, blocked_at, own_at, ref_at, takedown_at, first_kind, class,
        sources, signals, mal_ids, in_database, on_withdrawn, mal_published, mal_imported, mal_origin,
-       round(` + wait + `::numeric, 3) AS wait_hours
+       round(` + wait + `::numeric, 3) AS wait_hours,
+       ` + across("origins", ids) + ` AS mal_origins, ` + across("credits", ids) + ` AS mal_credits,
+       ` + across("vendors", ids) + ` AS mal_vendors, ` + creditedOf(ids) + ` AS mal_credited
 FROM fact_block`, w, nil
+}
+
+// across is the values of one list column of mal_reports over a set of
+// reports: each value once, in the order the reports give them. ids is an
+// expression for the reports' ids.
+func across(col, ids string) string {
+	return `(SELECT coalesce(array_agg(x.v ORDER BY x.n, x.v), '{}') FROM (
+            SELECT u.v, min(u.n) AS n FROM mal_reports r, unnest(r.` + col + `) WITH ORDINALITY AS u(v, n)
+            WHERE r.id = ANY(` + ids + `) GROUP BY u.v) x)`
+}
+
+// creditedOf is the vendors that a set of reports credit, as against those
+// the reports only cite. ids is an expression for the reports' ids.
+func creditedOf(ids string) string {
+	return `(SELECT coalesce(array_agg(DISTINCT m.vendor ORDER BY m.vendor), '{}') FROM mal_mentions m
+        WHERE m.mal_id = ANY(` + ids + `) AND m.how = 'credit')`
 }
 
 func (p params) removedRecords() (string, *where, error) {
@@ -306,7 +329,7 @@ func (s *Server) packageDetail(ctx context.Context, eco, name string) (any, erro
 	key := pkgname.Key(eco, name)
 	reports, err := s.query(ctx, `
 SELECT r.id AS mal_id, p.name, p.all_versions, r.published, r.modified, r.imported, r.withdrawn, r.summary, r.origins,
-       r.first_origin, r.vendors, r.credits,
+       r.first_origin, r.vendors, r.credits, `+creditedOf("ARRAY[r.id]")+` AS credited,
        f.status, f.blocked_at, f.own_at, f.ref_at, f.first_kind, f.timed, f.lag_hours, f.lag_hours_imp, f.versions, f.versions_blocked
 FROM mal_packages p
 JOIN mal_reports r ON r.id = p.mal_id

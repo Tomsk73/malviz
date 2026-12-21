@@ -7,7 +7,7 @@ import { dateTime, int, monthLabel } from '../format'
 import { ExplainLink } from '../explain'
 import { Section } from './Section'
 import { MalDetailRow, PackageDetailRow } from './Cards'
-import { StatusMark, lagText, untimedTitle, waitText } from './marks'
+import { ReportedBy, StatusMark, lagText, reportedByTitle, untimedTitle, waitText } from './marks'
 
 const PAGE = 50
 
@@ -94,11 +94,12 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
     { key: 'published', label: anchorLabel(f), sort: f.anchor === 'published' ? 'published' : undefined },
     { key: 'status', label: 'Block list' }, { key: 'blocked', label: 'First blocked', sort: 'blocked_at' }, { key: 'by', label: 'By' },
     { key: 'lag', label: 'Time to block', sort: 'lag', num: true, title: 'From the report to the first block. “Before” when the block came first.' },
-    { key: 'origin', label: 'First reported by' },
+    { key: 'origin', label: 'Reported by', title: reportedByTitle },
   ] : blocks ? [
     { key: 'eco', label: 'Ecosystem' }, { key: 'name', label: 'Package', sort: 'name' }, { key: 'version', label: 'Version' },
     { key: 'blocked', label: 'First blocked', sort: 'blocked_at' }, { key: 'by', label: 'By' }, { key: 'database', label: 'MAL-ID' },
     { key: 'wait', label: 'Report came', sort: 'wait', num: true, title: `How long after the first block the database’s first report ${f.anchor === 'published' ? 'was published' : 'arrived'}, or how long before it` },
+    { key: 'reported', label: 'Reported by', title: reportedByTitle },
     { key: 'class', label: 'Counted as' }, { key: 'signals', label: 'Signals' },
   ] : [
     { key: 'eco', label: 'Ecosystem' }, { key: 'name', label: 'Package', sort: 'name' }, { key: 'version', label: 'Version' },
@@ -171,7 +172,7 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
           <td className="num" title={r.status === 'blocked' && !r.timed ? untimedTitle : undefined}>
             {r.status === 'blocked' && !r.timed ? <span className="more">not timed</span> : lagText(r.lag_hours, r.timed)}
           </td>
-          <td>{sourceName(meta, 'origin', r.first_origin)}{r.vendors.length > 0 && <span className="more" title="Named in the report as finder, or cited by it"> · names {r.vendors.map(v => sourceName(meta, 'vendor', v)).join(', ')}</span>}</td>
+          <td><ReportedBy meta={meta} first={r.first_origin} origins={r.origins} credits={r.credits} vendors={r.vendors} credited={r.credited} /></td>
         </tr>
         {expanded && <tr className="detail-row"><td colSpan={cols.length}><MalDetailRow id={r.mal_id} meta={meta} /></td></tr>}
       </Fragment>
@@ -200,6 +201,7 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
               : r.on_withdrawn ? <span className="more">withdrawn only</span> : <span className="more">none</span>}
           </td>
           <td className="num">{r.in_database ? waitText(r.wait_hours, r.in_database, r.first_kind) : more}</td>
+          <td>{r.mal_ids.length > 0 ? <ReportedBy meta={meta} first={r.mal_origin} origins={r.mal_origins} credits={r.mal_credits} vendors={r.mal_vendors} credited={r.mal_credited} /> : more}</td>
           <td>{classLabel[r.class] ?? r.class}</td>
           <td><span className="clip" title={r.signals.join(', ')}>{r.signals.join(', ') || more}</span></td>
         </tr>

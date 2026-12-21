@@ -2,7 +2,7 @@ import { BlockRow, MalDetail, Meta, PackageDetail, useGet } from '../api'
 import { sourceName } from '../filters'
 import { classLabel, kindShort } from '../palette'
 import { date, dateTime, day, int } from '../format'
-import { StatusMark, lagText, untimedTitle } from './marks'
+import { ReportedBy, StatusMark, isContact, lagText, reportedByTitle, untimedTitle } from './marks'
 
 const capped = { maxHeight: 340, overflowY: 'auto' as const }
 
@@ -45,17 +45,22 @@ function BlockRows({ rows, meta, withPackage }: { rows: BlockRow[]; meta: Meta; 
 /** One report of the database: who reported it and when, the packages it covers, and what the block list has for each. */
 export function MalCard({ detail, meta, embedded }: { detail: MalDetail; meta: Meta; embedded?: boolean }) {
   const r = detail.report
-  const origins = detail.origins.map(o => `${sourceName(meta, 'origin', o.source)}${o.imported ? ` (${dateTime(o.imported)})` : ''}`)
-  const named = [...new Set(detail.mentions.map(m => sourceName(meta, 'vendor', m.vendor)))]
+  // The sources in the order they contributed, each with the time it did; then the vendors the report names.
+  const sources = [...new Set(detail.origins.map(o => o.source))]
+  const contributed = (source: string) => { const at = detail.origins.find(o => o.source === source)?.imported; return at ? dateTime(at) : null }
+  const vendors = [...new Set(detail.mentions.map(m => m.vendor))]
+  const credited = detail.mentions.filter(m => m.how === 'credit').map(m => m.vendor)
+  // The credits list names and how to reach them together. The names go with who reported; the rest are contacts.
+  const contacts = r.credits.filter(isContact)
+  const anyone = sources.length > 0 || vendors.length > 0 || contacts.length < r.credits.length
   return (
     <div className={`cve-card${embedded ? ' embedded' : ''}`}>
       <h3>{r.id} {r.withdrawn && <span className="sev">Withdrawn {date(r.withdrawn)}</span>}</h3>
       <div className="meta">
         <span>Published {dateTime(r.published)}</span>
         {r.imported && <span>In the database {dateTime(r.imported)}</span>}
-        {origins.length > 0 ? <span>Reported by {origins.join(', ')}</span> : <span>Origin not recorded</span>}
-        {r.credits.length > 0 && <span>Credits {r.credits.join(', ')}</span>}
-        {named.length > 0 && <span title="Named as finder or cited in the report. It says nothing of what that vendor’s product blocks.">Names {named.join(', ')}</span>}
+        <span>{anyone && 'Reported by '}<ReportedBy meta={meta} first={sources[0] ?? ''} origins={sources} credits={r.credits} vendors={vendors} credited={credited} when={contributed} /></span>
+        {contacts.length > 0 && <span>Contact {contacts.join(', ')}</span>}
         {r.aliases.length > 0 && <span>Also {r.aliases.join(', ')}</span>}
         <span><a href={osvPage(r.id)} target="_blank" rel="noreferrer">Open at osv.dev</a></span>
       </div>
@@ -134,7 +139,7 @@ export function PackageCard({ detail, meta, embedded }: { detail: PackageDetail;
             <thead>
               <tr>
                 <th scope="col">Report</th><th scope="col">Published</th><th scope="col">In the database</th><th scope="col">Covers</th>
-                <th scope="col">Block list</th><th scope="col">First blocked</th><th scope="col" className="num">Time to block</th><th scope="col">First reported by</th>
+                <th scope="col">Block list</th><th scope="col">First blocked</th><th scope="col" className="num">Time to block</th><th scope="col" title={reportedByTitle}>Reported by</th>
               </tr>
             </thead>
             <tbody>
@@ -146,7 +151,7 @@ export function PackageCard({ detail, meta, embedded }: { detail: PackageDetail;
                   <td><StatusMark status={r.status} /></td>
                   <td>{r.blocked_at ? dateTime(r.blocked_at) : <span className="more">–</span>}</td>
                   <td className="num" title={r.status === 'blocked' && !r.timed ? untimedTitle : undefined}>{lagText(r.lag_hours, r.timed)}</td>
-                  <td>{sourceName(meta, 'origin', r.first_origin)}</td>
+                  <td><ReportedBy meta={meta} first={r.first_origin} origins={r.origins} credits={r.credits} vendors={r.vendors} credited={r.credited} /></td>
                 </tr>
               ))}
             </tbody>

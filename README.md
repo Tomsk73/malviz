@@ -144,6 +144,13 @@ report dated by its publication or by its entry in the database).
   not withdrawn covers it, by name and version or by the MAL-ID its row names.
   Withdrawn reports are loaded and left out; an entry resting only on one is
   marked, and is not counted as having no MAL-ID.
+- **Reported by.** Wherever a report is listed, and for each entry of the
+  block list that has a MAL-ID, the field names everyone the report is
+  attributed to: the sources that contributed it to the database, in the order
+  they did; then everyone else it credits, marked "credited"; then any of the
+  configured vendors that one of its references points to, marked "cited". A
+  party that is both a source and credited is named once. Contacts among the
+  credits (links and addresses) are left out of the field.
 - **Removed rows.** The API keeps no history. A row present at one full load
   and absent at the next is marked as having left the list at the time of that
   load, and stops counting.
