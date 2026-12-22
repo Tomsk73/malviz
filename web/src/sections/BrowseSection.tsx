@@ -131,7 +131,7 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
     if (blocks) {
       if (b.database) scope.push(databaseWords[b.database])
       if (b.leadBand) scope.push(`report came ${(meta.lead_bands.find(x => x.id === b.leadBand)?.label ?? b.leadBand).toLowerCase()} after the block`)
-      if (b.age) scope.push(`first blocked ${(meta.age_bands.find(x => x.id === b.age)?.label ?? b.age).toLowerCase()} ago`)
+      if (b.age) scope.push(`first blocked ${(meta.held_bands.find(x => x.id === b.age)?.label ?? b.age).toLowerCase()} ago`)
       if (b.scope) scope.push(b.scope === 'package' ? 'whole packages' : 'single versions')
       if (b.firstKind) scope.push(`first on the list by ${kindWords[b.firstKind] ?? b.firstKind}`)
       if (b.source) scope.push(`flagged by ${sourceName(meta, 'block_source', b.source)}`)
@@ -324,7 +324,7 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
         {reports && b.leadBand && tag(<>Ahead of the report: {(meta.lead_bands.find(x => x.id === b.leadBand)?.label ?? b.leadBand).toLowerCase()}</>, { leadBand: '' })}
         {reports && b.age && tag(<>{b.age === 'pre' ? 'Published before the list went live' : `Published ${(meta.age_bands.find(x => x.id === b.age)?.label ?? b.age).toLowerCase()} ago`}</>, { age: '' })}
         {blocks && b.leadBand && tag(<>Report came {(meta.lead_bands.find(x => x.id === b.leadBand)?.label ?? b.leadBand).toLowerCase()} after the block</>, { leadBand: '' })}
-        {blocks && b.age && tag(<>First blocked {(meta.age_bands.find(x => x.id === b.age)?.label ?? b.age).toLowerCase()} ago</>, { age: '' })}
+        {blocks && b.age && tag(<>First blocked {(meta.held_bands.find(x => x.id === b.age)?.label ?? b.age).toLowerCase()} ago</>, { age: '' })}
         {reports && b.firstOrigin && tag(<>First reported by {sourceName(meta, 'origin', b.firstOrigin)}</>, { firstOrigin: '' })}
         {reports && b.origin && tag(<>Reported by {sourceName(meta, 'origin', b.origin)}</>, { origin: '' })}
         {reports && b.vendor && tag(<>Names {sourceName(meta, 'vendor', b.vendor)}</>, { vendor: '' })}

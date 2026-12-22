@@ -85,7 +85,11 @@ report dated by its publication or by its entry in the database).
   *Only a withdrawn MAL-ID*: counted apart. The wait is the time from the
   first block to the first report, known only for the second group; the
   median is of the reports that have come and is not a forecast for the
-  entries still waiting. The headline counts malware alone (the class filter's
+  entries still waiting. The waits are shown in bands: under an hour, up to a
+  day, up to a week, one to two weeks, two to four weeks, over four weeks.
+  The time the entries with no MAL-ID have been blocked so far is shown in the
+  same bands from one day up.
+  The headline counts malware alone (the class filter's
   default), because the database does not collect greyware.
 - **Unit.** A report, counted once per package it covers (the default); or
   each version a report names. A report about all versions counts once either way.
@@ -358,8 +362,9 @@ Shared parameters: `from`, `to` (`YYYY-MM`), `ecosystem` (comma-separated),
 `beyond` (none), `later` (assigned after the block), `already` (there first),
 `ahead` (`beyond` and `later` together) or `withdrawn`; `breakdown` takes
 `listed` or `beyond`. On `records?kind=blocks`, `lead_band` narrows `later` to
-one band of the wait, `age` narrows to how long ago the entry was first
-blocked, and `sort=wait` orders by the wait.
+one band of the wait (`1h`, `1d`, `1w`, `2w`, `4w` or `longer`), `age` narrows
+to how long ago the entry was first blocked (`1d`, `1w`, `2w`, `4w` or
+`older`), and `sort=wait` orders by the wait.
 
 `/healthz` and `/readyz` are for probes.
 

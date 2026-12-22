@@ -8,7 +8,7 @@ export interface Band { id: string; label: string }
 export interface Meta {
   sources: Source[]; ecosystems: EcosystemInfo[]; origins: { id: string; reports: number }[]
   span: { first_block: string | null; last_block: string | null; last_report: string | null }
-  lag_bands: Band[]; lead_bands: Band[]; age_bands: Band[]; statuses: string[]
+  lag_bands: Band[]; lead_bands: Band[]; age_bands: Band[]; held_bands: Band[]; statuses: string[]
 }
 export interface Run { source: string; mode: string; started_at: string; finished_at: string | null; status: string; records: number; detail: string }
 export interface Status {

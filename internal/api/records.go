@@ -222,13 +222,13 @@ func (p params) blockRecords() (string, *where, error) {
 	// How long ago the entry was first blocked.
 	if v := p.get("age"); v != "" {
 		ok := false
-		for _, b := range facts.AgeBands {
+		for _, b := range facts.HeldBands {
 			ok = ok || b.ID == v
 		}
 		if !ok {
 			return "", nil, fmt.Errorf("unknown age band %q", v)
 		}
-		w.add(facts.AgeBandSQL(heldHours)+" = ?", v)
+		w.add(facts.HeldBandSQL(heldHours)+" = ?", v)
 	}
 	if v := p.get("first_kind"); v != "" {
 		w.add("first_kind = ?", v)

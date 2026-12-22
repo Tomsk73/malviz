@@ -105,8 +105,8 @@ export function WaitSection({ f, onDrill }: { f: Filters; onDrill: Drill }) {
   const rows = data?.rows ?? []
   const later = s?.later ?? 0
   const none = s?.none ?? 0
-  // Held for more than 30 days: the last two bands.
-  const long = held.filter(b => b.band === '90d' || b.band === 'older').reduce((n, b) => n + b.n, 0)
+  // Held for more than four weeks: the last band.
+  const long = held.find(b => b.band === 'older')?.n ?? 0
 
   return (
     <Section id="wait" title="How long until a MAL-ID follows" explain="wait"
@@ -136,7 +136,7 @@ export function WaitSection({ f, onDrill }: { f: Filters; onDrill: Drill }) {
         <div className={`chart${loading ? ' loading' : ''}`}>
           <p className="chart-title">Still no MAL-ID: how long blocked so far</p>
           <p className="chart-sub">
-            {s && none > 0 && <>{int(none)} entries, by how long ago Chainguard began blocking them. {int(long)} ({share(long, none)}) have been blocked for more than 30 days. </>}
+            {s && none > 0 && <>{int(none)} entries, by how long ago Chainguard began blocking them. {int(long)} ({share(long, none)}) have been blocked for more than 4 weeks. </>}
             Select a bar to list them.
           </p>
           {none === 0 && !loading

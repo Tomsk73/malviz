@@ -88,13 +88,16 @@ var LagBands = []Band{
 	{"later", "Later", math.Inf(1)},
 }
 
-// LeadBands are the bands for how far ahead of a report a block came.
+// LeadBands are the bands for how far ahead of a report a block came, which
+// is the wait for a MAL-ID seen from the block. Past the first week they go
+// by weeks, so that the long waits can be told apart.
 var LeadBands = []Band{
 	{"1h", "Under 1 hour", 1},
 	{"1d", "1 hour to 1 day", 24},
 	{"1w", "1 day to 1 week", 168},
-	{"30d", "1 week to 30 days", 720},
-	{"longer", "Over 30 days", math.Inf(1)},
+	{"2w", "1 to 2 weeks", 336},
+	{"4w", "2 to 4 weeks", 672},
+	{"longer", "Over 4 weeks", math.Inf(1)},
 }
 
 // AgeBands are the bands for how long ago an unblocked report was published.
@@ -106,6 +109,17 @@ var AgeBands = []Band{
 	{"older", "Over 90 days", math.Inf(1)},
 }
 
+// HeldBands are the bands for how long an entry of the list has been blocked
+// with no report in the database. They go by the same weeks as LeadBands, so
+// that the waits still running can be read against the waits that ended.
+var HeldBands = []Band{
+	{"1d", "Under 1 day", 24},
+	{"1w", "1 day to 1 week", 168},
+	{"2w", "1 to 2 weeks", 336},
+	{"4w", "2 to 4 weeks", 672},
+	{"older", "Over 4 weeks", math.Inf(1)},
+}
+
 // LagBand is the band a time to block of the given hours falls in. A block
 // at the very moment of the report counts as within the hour, not before.
 func LagBand(hours float64) string {
@@ -115,9 +129,11 @@ func LagBand(hours float64) string {
 	return band(LagBands[1:], hours)
 }
 
-// LeadBand is the band for a lead of the given hours, and AgeBand for an age.
+// LeadBand is the band for a lead of the given hours, AgeBand for an age and
+// HeldBand for a time blocked so far.
 func LeadBand(hours float64) string { return band(LeadBands, hours) }
 func AgeBand(hours float64) string  { return band(AgeBands, hours) }
+func HeldBand(hours float64) string { return band(HeldBands, hours) }
 
 func band(bands []Band, hours float64) string {
 	for _, b := range bands {
@@ -133,9 +149,11 @@ func LagBandSQL(col string) string {
 	return fmt.Sprintf("CASE WHEN %s < 0 THEN '%s' %s END", col, LagBands[0].ID, bandSQL(LagBands[1:], col))
 }
 
-// LeadBandSQL and AgeBandSQL are LeadBand and AgeBand as SQL expressions.
+// LeadBandSQL, AgeBandSQL and HeldBandSQL are LeadBand, AgeBand and HeldBand
+// as SQL expressions.
 func LeadBandSQL(col string) string { return "CASE " + bandSQL(LeadBands, col) + " END" }
 func AgeBandSQL(col string) string  { return "CASE " + bandSQL(AgeBands, col) + " END" }
+func HeldBandSQL(col string) string { return "CASE " + bandSQL(HeldBands, col) + " END" }
 
 func bandSQL(bands []Band, col string) string {
 	var b strings.Builder

@@ -235,12 +235,13 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
             <Part id="wait" where={{ overview: 'wait-h' }} />
             <p>
               The wait is the time from the moment Chainguard began blocking an entry to the database’s first report of it. It is known only for the
-              entries that have been reported since. The first chart shows how those waits are spread, and the headline gives their median and the wait
-              that one in ten exceeded.
+              entries that have been reported since. The first chart shows how those waits are spread: under an hour, up to a day, up to a week, one
+              to two weeks, two to four weeks, and over four weeks. A wait that ends exactly on a boundary counts in the band it closes. The headline
+              gives the median of the waits and the wait that one in ten exceeded.
             </p>
             <p>
-              The entries still without a MAL-ID have no wait yet, only a time blocked so far, which the second chart shows. The two charts belong
-              together. The waits that have ended are bound to be the shorter ones, since an entry blocked last week cannot yet have waited a month.
+              The entries still without a MAL-ID have no wait yet, only a time blocked so far, which the second chart shows in the same bands from
+              one day up: under a day, up to a week, one to two weeks, two to four weeks, and over four weeks. The two charts belong together. The waits that have ended are bound to be the shorter ones, since an entry blocked last week cannot yet have waited a month.
               The median is therefore the median of the reports that have come, not a forecast for the entries still waiting.
             </p>
             <p>

@@ -37,7 +37,8 @@ WHERE withdrawn IS NULL GROUP BY 1 ORDER BY 2 DESC`)
 	}
 	return row{
 		"sources": sources, "ecosystems": ecosystems, "origins": origins, "span": span,
-		"lag_bands": facts.LagBands, "lead_bands": facts.LeadBands, "age_bands": facts.AgeBands, "statuses": facts.Statuses,
+		"lag_bands": facts.LagBands, "lead_bands": facts.LeadBands, "age_bands": facts.AgeBands, "held_bands": facts.HeldBands,
+		"statuses": facts.Statuses,
 	}, nil
 }
 

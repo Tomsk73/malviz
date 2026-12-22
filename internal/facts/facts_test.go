@@ -21,11 +21,35 @@ func TestLagBand(t *testing.T) {
 }
 
 func TestBands(t *testing.T) {
-	if got := LeadBand(0.5); got != "1h" {
-		t.Errorf("LeadBand(0.5) = %s", got)
+	// A wait that ends exactly on a boundary belongs to the band it closes.
+	for _, c := range []struct {
+		hours float64
+		want  string
+	}{
+		{0.5, "1h"}, {1, "1h"}, {12, "1d"}, {24, "1d"}, {100, "1w"}, {168, "1w"},
+		{168.5, "2w"}, {336, "2w"}, {336.5, "4w"}, {672, "4w"}, {672.5, "longer"}, {5000, "longer"},
+	} {
+		if got := LeadBand(c.hours); got != c.want {
+			t.Errorf("LeadBand(%v) = %s, want %s", c.hours, got, c.want)
+		}
 	}
-	if got := LeadBand(5000); got != "longer" {
-		t.Errorf("LeadBand(5000) = %s", got)
+	if got := LeadBandSQL("h"); got != "CASE WHEN h <= 1 THEN '1h' WHEN h <= 24 THEN '1d' WHEN h <= 168 THEN '1w' WHEN h <= 336 THEN '2w' WHEN h <= 672 THEN '4w' ELSE 'longer' END" {
+		t.Errorf("LeadBandSQL: %s", got)
+	}
+	// The time blocked so far goes by the same weeks as the wait.
+	for _, c := range []struct {
+		hours float64
+		want  string
+	}{
+		{0, "1d"}, {24, "1d"}, {24.5, "1w"}, {168, "1w"}, {168.5, "2w"}, {336, "2w"},
+		{336.5, "4w"}, {672, "4w"}, {672.5, "older"}, {5000, "older"},
+	} {
+		if got := HeldBand(c.hours); got != c.want {
+			t.Errorf("HeldBand(%v) = %s, want %s", c.hours, got, c.want)
+		}
+	}
+	if got := HeldBandSQL("h"); got != "CASE WHEN h <= 24 THEN '1d' WHEN h <= 168 THEN '1w' WHEN h <= 336 THEN '2w' WHEN h <= 672 THEN '4w' ELSE 'older' END" {
+		t.Errorf("HeldBandSQL: %s", got)
 	}
 	if got := AgeBand(100); got != "1w" {
 		t.Errorf("AgeBand(100) = %s", got)

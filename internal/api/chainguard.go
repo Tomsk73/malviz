@@ -128,7 +128,7 @@ FROM fact_block`+wl.sql()+` GROUP BY 1, 2`, wl.args...)
 	// How long the entries still without a report have been blocked.
 	wn := p.blockWhere("blocked_at", true)
 	wn.add(none)
-	held, err := s.query(ctx, `SELECT `+facts.AgeBandSQL(heldHours)+` AS band, first_kind AS kind, count(*) AS n
+	held, err := s.query(ctx, `SELECT `+facts.HeldBandSQL(heldHours)+` AS band, first_kind AS kind, count(*) AS n
 FROM fact_block`+wn.sql()+` GROUP BY 1, 2`, wn.args...)
 	if err != nil {
 		return nil, err
@@ -142,7 +142,7 @@ FROM fact_block`+wn.sql()+` GROUP BY 1, 2`, wn.args...)
 		return nil, err
 	}
 	return row{"params": p.echo(), "summary": total, "rows": rows, "by_ecosystem": byEco, "by_class": byClass,
-		"waits": bandRows(facts.LeadBands, waits), "held": bandRows(facts.AgeBands, held)}, nil
+		"waits": bandRows(facts.LeadBands, waits), "held": bandRows(facts.HeldBands, held)}, nil
 }
 
 // heldHours is the SQL for how long ago an entry was first blocked.
