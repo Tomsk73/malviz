@@ -33,6 +33,9 @@ type params struct {
 	// that name a vendor.
 	Origin string
 	Vendor string
+	// Credit keeps the reports that credit a name: a fragment of it, looked
+	// for among the names and contacts a report credits, whatever the case.
+	Credit string
 	// Unserved includes reports for ecosystems the block list does not cover.
 	Unserved bool
 	q        map[string][]string
@@ -99,6 +102,7 @@ func parseParams(r *http.Request) (params, error) {
 	}
 	p.Origin = strings.TrimSpace(q.Get("origin"))
 	p.Vendor = strings.TrimSpace(q.Get("vendor"))
+	p.Credit = strings.TrimSpace(q.Get("credit"))
 	switch q.Get("unserved") {
 	case "", "false", "0":
 	case "true", "1":
@@ -141,7 +145,7 @@ func (p params) echo() map[string]any {
 	return map[string]any{
 		"from": p.From.Format("2006-01"), "to": p.To.AddDate(0, -1, 0).Format("2006-01"),
 		"ecosystem": p.Ecosystems, "class": p.Class, "unit": p.Unit, "anchor": p.Anchor,
-		"origin": p.Origin, "vendor": p.Vendor, "unserved": p.Unserved,
+		"origin": p.Origin, "vendor": p.Vendor, "credit": p.Credit, "unserved": p.Unserved,
 	}
 }
 
@@ -211,8 +215,22 @@ func (p params) reportWhere(dated bool) *where {
 	if p.Vendor != "" {
 		w.add("? = ANY(vendors)", p.Vendor)
 	}
+	if p.Credit != "" {
+		w.add(creditCond, contains(p.Credit))
+	}
 	return w
 }
+
+// selfCredit is the fragment that finds Chainguard among the names and
+// contacts a report credits.
+const selfCredit = "chainguard"
+
+// creditCond keeps the reports that credit a name. Its argument is a LIKE
+// pattern, matched against each name and contact a report credits in lower
+// case: the way a vendor's fragments are matched when the database is loaded.
+// A query that joins another table holding a mal_id must join it with USING.
+const creditCond = `mal_id IN (SELECT r.id FROM mal_reports r
+        WHERE EXISTS (SELECT 1 FROM unnest(r.credits) AS c(name) WHERE lower(c.name) LIKE ?))`
 
 // blockWhere is the conditions the shared parameters put on fact_block. col
 // is the time the date range is read against, empty for none; class says

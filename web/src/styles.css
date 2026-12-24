@@ -236,6 +236,16 @@ table.data td .reported-by { display: inline-block; width: max-content; max-widt
 table.data td.none { color: var(--ink-3); white-space: normal; padding: 22px 12px; }
 table.data tr.expanded > td { background: var(--wash); border-bottom-color: transparent; }
 table.data tr.detail-row > td { white-space: normal; padding: 4px 12px 16px; background: var(--wash); }
+/* A second line under a row, for what is too long for a column: it runs the width of the table and wraps. */
+table.data tr.with-sub > td { border-bottom-color: transparent; padding-bottom: 3px; }
+table.data tr.sub-row > td { white-space: normal; padding: 0 12px 9px; font-size: 12.5px; color: var(--ink-2); }
+table.data tr.sub-row .sub { display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 1fr); gap: 2px 22px; }
+table.data tr.sub-row .sub b { font-weight: 600; color: var(--ink-3); margin-right: 4px; }
+table.data tr.sub-row .reported-by { display: inline; width: auto; max-width: none; }
+@container (max-width: 720px) { table.data tr.sub-row .sub { grid-template-columns: minmax(0, 1fr); } }
+.listing.loading { opacity: .55; transition: opacity .2s; }
+/* A time in words is set in the text's own figures: tabular ones would space out its decimal point. */
+.listing table.data td.num { font-variant-numeric: normal; }
 .cve-card.embedded { border: 0; background: none; padding: 8px 0 0; }
 /* The upstream line wraps inside whatever width the status itself needs: it never widens the column. */
 .cve-card td .upstream { display: block; font-size: 12px; white-space: normal; width: 0; min-width: 100%; }
@@ -401,7 +411,7 @@ a.explain-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .lookup form .select { min-width: 0; }
 /* A row opened in a wide table shows its card at the width that is in view, not the table's, and keeps it in
    view when the table is scrolled sideways. */
-.browse-table, .breakdown { container-type: inline-size; }
+.browse-table, .breakdown, .listing { container-type: inline-size; }
 table.data tr.detail-row > td > * { position: sticky; left: 12px; width: calc(100cqw - 24px); box-sizing: border-box; }
 .cve-card .meta span { min-width: 0; overflow-wrap: anywhere; }
 /* A name that is a link keeps the spacing of text; a count that is a link keeps the figures of its column. */

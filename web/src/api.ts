@@ -83,17 +83,19 @@ export interface PackageRow {
   ecosystem: string; name: string; versions: number; whole_package: boolean; first_blocked: string | null; last_blocked: string | null
   class: string; in_database: boolean; own: boolean; reference: boolean; takedown: boolean
 }
-export interface Page<T> { rows: T[]; total: number; limit: number; offset: number }
+/** One page of a list. For a list of records, kind says which list the rows are of: reports, blocks or removed. */
+export interface Page<T> { kind?: string; rows: T[]; total: number; limit: number; offset: number }
 /**
  * A report of the database (or one version it names) with what the block list has for it. lag_hours is negative
  * when the block came first. origins are the sources that contributed the report, in the order they did; credits
  * the names and contacts it credits; vendors the configured vendors it names, and credited those of them it credits.
+ * own_signals are the signals of Chainguard's own verdicts on what the report covers.
  */
 export interface ReportRecord {
   mal_id: string; ecosystem: string; name: string; version: string; all_versions: boolean; published: string | null; imported: string | null
   status: string; blocked_at: string | null; own_at: string | null; ref_at: string | null; first_kind: string; timed: boolean
   lag_hours: number | null; first_origin: string; origins: string[]; credits: string[]; vendors: string[]; credited: string[]
-  versions?: number; versions_blocked?: number
+  own_signals: string[]; versions?: number; versions_blocked?: number
 }
 /**
  * One entry of the block list: a version, or a whole package. wait_hours runs from its first block to the
@@ -143,11 +145,11 @@ export interface MalDetail {
   blocks: BlockRow[]
   mentions: { vendor: string; how: string }[]
 }
-/** Every figure of a period, each part as its own endpoint answers it. */
+/** Every figure of a period, each part as its own endpoint answers it. credited is coverage over the reports that credit Chainguard. */
 export interface Report {
   generated_at: string; coverage: CoverageSummary; coverage_monthly: { rows: CoverageMonth[] }; lag: LagDistribution
   lag_monthly: { rows: LagMonth[] }; lead: LeadMonthly; beyond: Beyond; unblocked: Unblocked; blocks: BlocksSummary
-  reporters: Reporters; meta: Meta; status: Status
+  reporters: Reporters; credited: CoverageSummary; meta: Meta; status: Status
 }
 
 export interface Envelope<T> { data: T; data_as_of?: string }

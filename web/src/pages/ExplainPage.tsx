@@ -9,7 +9,7 @@ import { Left, Route, RouteLink, leftPage } from '../route'
 const contents: { id: TopicId; sub?: TopicId[] }[] = [
   { id: 'compared' },
   { id: 'counting' },
-  { id: 'beyond', sub: ['wait', 'signals', 'classes'] },
+  { id: 'beyond', sub: ['wait', 'signals', 'credited', 'classes'] },
   { id: 'blocked' },
   { id: 'time-to-block', sub: ['live', 'ahead'] },
   { id: 'unblocked' },
@@ -261,6 +261,26 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
             <p>
               On the overview the chart is limited to Chainguard’s own verdicts on what had no MAL-ID when it was blocked. On the block list page it
               covers every verdict of Chainguard’s own in the date range.
+            </p>
+
+            <Part id="credited" where={{ overview: 'credited-h' }} />
+            <p>
+              Some of what Chainguard blocks first it also reports to the MAL-ID database. A report is counted as reported by Chainguard when
+              Chainguard is among the names or contacts it credits, whether alone or beside others. The database records who contributed a report
+              apart from whom it credits, so a report can credit Chainguard and also name another source that carried it; “Also reported by” lists
+              everyone else, as <See id="records" /> describes.
+            </p>
+            <p>
+              The three figures are the ones <See id="blocked" /> and <See id="time-to-block" /> give for every report, taken over these alone:
+              how many there are and what the block list has for them, how many of the timed ones were on the list before the report, and the
+              median head start of those. A report is placed in the period by the date selected at the top of the page. One that reached the
+              database with no source recorded has a publication date but no date of entry, so “By database entry” leaves it out.
+            </p>
+            <p>
+              Each row gives what the report covers, when the block list first had it and what put it there where that was not Chainguard’s own
+              verdict, the date of the report, and the time between the two. Under it are everyone else the report is attributed to and the
+              signals of Chainguard’s own verdicts on the versions the report covers. The list shows the latest ten until it is asked for all
+              of them, and the count opens the same reports in the record list.
             </p>
 
             <Part id="classes" where={{ chainguard: 'added-h' }} />
@@ -542,6 +562,11 @@ export function ExplainPage({ route, meta }: { route: Extract<Route, { page: 'ex
               <li>
                 <b>A vendor named in a report is not that vendor’s product.</b> It says who found or wrote about a package. What Socket, Sonatype Nexus or JFrog
                 Artifactory block, and when, is not public, and comparing them would need their data and their consent.
+              </li>
+              <li>
+                <b>“Reported by Chainguard” is read from the credits.</b> The database does not say who filed a report, only whom it credits and which
+                sources carried it. A report that credits Chainguard beside another party is counted, and one Chainguard reported that does not
+                credit it would not be.
               </li>
               <li>
                 <b>JFrog’s public list is narrow and closed.</b> It names packages without versions, holds only what JFrog’s researchers disclosed, and ends

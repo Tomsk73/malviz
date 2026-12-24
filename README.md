@@ -46,6 +46,7 @@ the list of records behind it, and the list adds up to the count.
 | Blocked with no MAL-ID | What was blocked before the database had any report, by the month of the block and by ecosystem: still no MAL-ID, or given one since |
 | How long until a MAL-ID follows | From the block to the database's first report, in bands; and how long the entries still without a MAL-ID have been blocked |
 | What Chainguard's analysis saw in them | The signals of Chainguard's own verdicts on what had no MAL-ID when it was blocked |
+| MAL-IDs reported by Chainguard | The reports that credit Chainguard: how many, how many the block list had before the report and by how long; then each one with what it covers, when it was first blocked, the date of the report, who else reported it and the signals of Chainguard's verdict |
 | What the database reports | Reports by month: blocked, partly blocked, not blocked |
 | When the report comes first: time to block | From the report to the first block, in bands, split by what blocked first; median and 90th percentile by month; how many reports were already blocked when published |
 | Not blocked right now | Reports the list does not fully cover today, by age, first reporter and ecosystem |
@@ -155,6 +156,15 @@ report dated by its publication or by its entry in the database).
   configured vendors that one of its references points to, marked "cited". A
   party that is both a source and credited is named once. Contacts among the
   credits (links and addresses) are left out of the field.
+- **Reported by Chainguard.** A report counts as reported by Chainguard when
+  "chainguard" is found, whatever the case, in one of the names or contacts it
+  credits, alone or beside others. The database records who contributed a
+  report apart from whom it credits, so such a report can name another source
+  as well. Its figures are the ones every report has (blocked or not, timed,
+  blocked before the report, median head start), taken over these reports
+  alone. A report that reached the database with no source recorded has a
+  publication date and no date of entry, so the "By database entry" anchor
+  leaves it out.
 - **Removed rows.** The API keeps no history. A row present at one full load
   and absent at the next is marked as having left the list at the time of that
   load, and stops counting.
@@ -335,7 +345,8 @@ until the next ingest run finishes.
 Shared parameters: `from`, `to` (`YYYY-MM`), `ecosystem` (comma-separated),
 `class` (`malware` default, `greyware`, `unclassified`, `all`), `unit`
 (`report` default, `version`), `anchor` (`published` default, `imported`),
-`origin`, `vendor`, `unserved=true`.
+`origin`, `vendor`, `credit` (part of a name or contact a report credits,
+case ignored: `credit=chainguard` is what the dashboard uses), `unserved=true`.
 
 | Endpoint | What it returns |
 | --- | --- |
@@ -364,7 +375,9 @@ Shared parameters: `from`, `to` (`YYYY-MM`), `ecosystem` (comma-separated),
 `listed` or `beyond`. On `records?kind=blocks`, `lead_band` narrows `later` to
 one band of the wait (`1h`, `1d`, `1w`, `2w`, `4w` or `longer`), `age` narrows
 to how long ago the entry was first blocked (`1d`, `1w`, `2w`, `4w` or
-`older`), and `sort=wait` orders by the wait.
+`older`), and `sort=wait` orders by the wait. A page of `records` states its
+`kind`. A report's row carries `own_signals`: the signals of Chainguard's own
+verdicts on what the report covers.
 
 `/healthz` and `/readyz` are for probes.
 
@@ -410,6 +423,10 @@ to how long ago the entry was first blocked (`1d`, `1w`, `2w`, `4w` or
   found or wrote about a package. What Socket, Sonatype Nexus or JFrog
   Artifactory block, and when, is not public; comparing products would need
   their data and their consent.
+- **"Reported by Chainguard" is read from the credits.** The database does
+  not say who filed a report, only whom it credits and which sources carried
+  it. A report that credits Chainguard beside another party is counted, and
+  one Chainguard reported that does not credit it would not be.
 - **JFrog's public list is narrow and closed**: packages without versions,
   only what JFrog's researchers disclosed, and frozen at 10 May 2026, before
   any ecosystem's block list went live. There is no time to compare.

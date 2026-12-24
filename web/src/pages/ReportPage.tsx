@@ -12,6 +12,7 @@ interface Measure { label: string; value: ReactNode; note?: string }
 function measures(r: Report, f: Filters): { group: string; rows: Measure[] }[] {
   const c = r.coverage.summary
   const lead = r.lead.summary
+  const cr = r.credited.summary
   const a = r.beyond.summary
   const list = r.blocks.summary
   const open = r.unblocked.summary
@@ -31,6 +32,14 @@ function measures(r: Report, f: Filters): { group: string; rows: Measure[] }[] {
         { label: '90th percentile of the wait', value: duration(a.p90_hours) },
         { label: 'The database’s report was there first', value: <>{int(a.already)} ({share(a.already, a.added)})</> },
         ...(a.withdrawn > 0 ? [{ label: 'Only a report since withdrawn', value: int(a.withdrawn) }] : []),
+      ],
+    },
+    {
+      group: `MAL-IDs reported by Chainguard, ${units} of the period`,
+      rows: [
+        { label: `${units[0].toUpperCase()}${units.slice(1)} that credit Chainguard`, value: int(cr.total), note: `${int(cr.blocked)} blocked, ${int(cr.partial)} partly, ${int(cr.open)} not blocked` },
+        { label: 'On the block list before the report', value: <>{int(cr.before)} of {int(cr.timed)}</>, note: 'Of the ones whose block can be timed' },
+        { label: 'Median head start of those', value: duration(cr.median_lead_hours), note: `From the first block to ${anchorWords(f)}` },
       ],
     },
     {
@@ -209,7 +218,8 @@ function Sheet({ r, f, meta }: { r: Report; f: Filters; meta: Meta }) {
       <div className="rank-foot derived-note report-notes">
         <p><b>How to read this.</b> An entry of the block list is one version of a package, or a whole package. It has no MAL-ID when the MAL-ID database, the public record of
           malicious packages kept by the OpenSSF, holds no report that covers it. The wait for a MAL-ID runs from Chainguard’s first block to {anchorWords(f)}, and an entry
-          the list took from the database itself is never counted as blocked first. A report is blocked when every version it names is on the block list, or the whole package is.
+          the list took from the database itself is never counted as blocked first. A report is reported by Chainguard when Chainguard is among the names it credits.
+          A report is blocked when every version it names is on the block list, or the whole package is.
           Time to block is measured only for reports published after their ecosystem’s list went live.</p>
         <p><b>What it cannot show.</b> No MAL-ID does not mean unknown to everyone: the comparison is with the one public database, not with any vendor’s product.
           The wait is known only where a MAL-ID has come, so the median leaves out the entries still waiting. The block list has history from late April 2026 only, and what

@@ -279,7 +279,7 @@ FROM `+table+` f CROSS JOIN LATERAL unnest(CASE WHEN cardinality(origins) = 0 TH
 		return nil, err
 	}
 	vendors, err := s.query(ctx, `SELECT m.vendor AS id, m.how,`+statusCounts+`,`+stats(lag)+`
-FROM `+table+` f JOIN mal_mentions m ON m.mal_id = f.mal_id`+w.sql()+` GROUP BY 1, 2 ORDER BY 1, 2`, w.args...)
+FROM `+table+` f JOIN mal_mentions m USING (mal_id)`+w.sql()+` GROUP BY 1, 2 ORDER BY 1, 2`, w.args...)
 	if err != nil {
 		return nil, err
 	}

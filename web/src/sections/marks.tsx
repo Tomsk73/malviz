@@ -55,15 +55,18 @@ function sameParty(a: string, b: string): boolean {
  * Everyone a report is attributed to, by name. First the sources that contributed it to the database, the first to
  * do so first. Then every other name the report credits, marked as credited, and the vendors its references point
  * to, marked as cited. A party named twice, as a source and in the credits, is named once.
- * `when` adds a note after a contributing source, such as the time it contributed.
+ * `when` adds a note after a contributing source, such as the time it contributed. `except` leaves one credited
+ * party out, where the list is of everyone else, and `none` is what to say when the list is then empty.
  */
-export function ReportedBy({ meta, first, origins, credits, vendors, credited, when }: {
+export function ReportedBy({ meta, first, origins, credits, vendors, credited, when, except, none = 'Origin not recorded' }: {
   meta: Meta | null; first: string; origins: string[]; credits: string[]; vendors: string[]; credited: string[]; when?: (origin: string) => ReactNode
+  except?: string; none?: string
 }) {
   const sources = [...new Set([...(first && origins.includes(first) ? [first] : []), ...origins])]
   const parts: { key: string; name: string; note?: ReactNode }[] = sources.map(o => ({ key: `o:${o}`, name: sourceName(meta, 'origin', o), note: when?.(o) }))
   for (const name of credits) {
-    if (isContact(name) || parts.some(p => (p.key.startsWith('o:') ? sameParty(p.name, name) : bare(p.name) === bare(name)))) continue
+    if (isContact(name) || (except && sameParty(except, name))) continue
+    if (parts.some(p => (p.key.startsWith('o:') ? sameParty(p.name, name) : bare(p.name) === bare(name)))) continue
     parts.push({ key: `c:${name}`, name, note: 'credited' })
   }
   for (const v of vendors) {
@@ -71,7 +74,7 @@ export function ReportedBy({ meta, first, origins, credits, vendors, credited, w
     if (parts.some(p => sameParty(p.name, name))) continue
     parts.push({ key: `v:${v}`, name, note: credited.includes(v) ? 'credited' : 'cited' })
   }
-  if (parts.length === 0) return <span className="more">Origin not recorded</span>
+  if (parts.length === 0) return <span className="more">{none}</span>
   // A name can hold a comma of its own ("InvisiRisk, Inc."), so the list is then set apart with semicolons.
   const sep = parts.some(p => p.name.includes(',')) ? '; ' : ', '
   return (

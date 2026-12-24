@@ -11,6 +11,7 @@ export const topics = {
   beyond: 'Blocked with no MAL-ID',
   wait: 'How long until a MAL-ID follows',
   signals: 'Signals of a verdict',
+  credited: 'MAL-IDs reported by Chainguard',
   classes: 'Malware and greyware',
   blocked: 'Blocked, partly blocked, not blocked',
   'time-to-block': 'Time to block',

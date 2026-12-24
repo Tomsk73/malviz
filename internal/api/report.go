@@ -22,6 +22,11 @@ func (s *Server) report(ctx context.Context, p params) (any, error) {
 		{"unblocked", s.unblocked},
 		{"blocks", s.blocksSummary},
 		{"reporters", s.reporters},
+		// The same headline over the reports that credit Chainguard.
+		{"credited", func(ctx context.Context, p params) (any, error) {
+			p.Credit = selfCredit
+			return s.coverageSummary(ctx, p)
+		}},
 	}
 	out := row{"params": p.echo(), "generated_at": time.Now().UTC()}
 	for _, part := range parts {

@@ -17,6 +17,7 @@ export interface Browse {
   firstKind: string    // reports and blocks: what blocked first (own, reference, takedown, other)
   firstOrigin: string  // reports: the source that reported first
   vendor: string       // reports: a vendor the report names
+  credit: string       // reports: part of a name the report credits; CHAINGUARD for the ones that credit Chainguard
   origin: string       // reports: a source that contributed to the report, in place of the page's "reported by"
   ecosystem: string    // one ecosystem, in place of the page's
   database: string     // blocks: listed, beyond, later, already, ahead (beyond and later together) or withdrawn
@@ -34,8 +35,11 @@ export interface Browse {
   page: number
 }
 
+/** What finds Chainguard among the names and contacts a report credits. */
+export const CHAINGUARD = 'chainguard'
+
 export const browseDefaults: Browse = {
-  kind: 'reports', status: '', timed: '', band: '', leadBand: '', age: '', firstKind: '', firstOrigin: '', vendor: '', origin: '', ecosystem: '', database: '', cls: '',
+  kind: 'reports', status: '', timed: '', band: '', leadBand: '', age: '', firstKind: '', firstOrigin: '', vendor: '', credit: '', origin: '', ecosystem: '', database: '', cls: '',
   by: '', source: '', signal: '', scope: '', month: '', anyDate: false, unserved: false, q: '', sort: '', dir: '', page: 0,
 }
 
@@ -44,7 +48,7 @@ export type Drill = (to: Partial<Browse>) => void
 
 const key: Record<keyof Browse, string> = {
   kind: 'b_kind', status: 'b_status', timed: 'b_timed', band: 'b_band', leadBand: 'b_lead', age: 'b_age', firstKind: 'b_first', firstOrigin: 'b_origin',
-  vendor: 'b_vendor', origin: 'b_by_origin', ecosystem: 'b_eco', database: 'b_db', cls: 'b_class', by: 'b_by', source: 'b_source', signal: 'b_signal', scope: 'b_scope', month: 'b_month',
+  vendor: 'b_vendor', credit: 'b_credit', origin: 'b_by_origin', ecosystem: 'b_eco', database: 'b_db', cls: 'b_class', by: 'b_by', source: 'b_source', signal: 'b_signal', scope: 'b_scope', month: 'b_month',
   anyDate: 'b_any', unserved: 'b_all', q: 'b_q', sort: 'b_sort', dir: 'b_dir', page: 'b_page',
 }
 
@@ -61,7 +65,7 @@ function read(): Browse {
     status: oneOf('status', ['', 'blocked', 'partial', 'open', 'unblocked'] as const, ''),
     timed: oneOf('timed', ['', 'true', 'false'] as const, ''),
     band: text('band'), leadBand: text('leadBand'), age: text('age'), firstKind: text('firstKind'), firstOrigin: text('firstOrigin'),
-    vendor: text('vendor'), origin: text('origin'), ecosystem: text('ecosystem'),
+    vendor: text('vendor'), credit: text('credit'), origin: text('origin'), ecosystem: text('ecosystem'),
     database: oneOf('database', ['', 'listed', 'beyond', 'later', 'already', 'ahead', 'withdrawn'] as const, ''),
     cls: oneOf('cls', ['', 'malware', 'greyware', 'unclassified', 'all'] as const, ''),
     by: oneOf('by', ['', 'own_at'] as const, ''),

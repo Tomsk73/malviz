@@ -1,7 +1,7 @@
 import { Fragment, InputHTMLAttributes, ReactNode, useEffect, useRef, useState } from 'react'
 import { BlockRecord, BlockRow, Meta, Page, ReportRecord, useGet } from '../api'
 import { Filters, anchorLabel, apiParams, sourceName } from '../filters'
-import { Browse, isDefaultBrowse } from '../browse'
+import { Browse, CHAINGUARD, isDefaultBrowse } from '../browse'
 import { classLabel, classes, kindLabel, kindShort, kindWords, kinds, statusLabel } from '../palette'
 import { dateTime, int, monthLabel } from '../format'
 import { ExplainLink } from '../explain'
@@ -36,6 +36,8 @@ const databaseWords: Record<string, string> = {
   ahead: 'blocked before any MAL-ID', beyond: 'still no MAL-ID', later: 'MAL-ID assigned after the block',
   already: 'MAL-ID was there first', listed: 'has a MAL-ID', withdrawn: 'only a withdrawn MAL-ID',
 }
+/** A name looked for among a report's credits, as it reads in a sentence: Chainguard by its name, anything else as typed. */
+const creditName = (credit: string) => (credit.toLowerCase() === CHAINGUARD ? 'Chainguard' : `“${credit}”`)
 interface Col { key: string; label: string; sort?: string; num?: boolean; title?: string }
 
 /**
@@ -59,7 +61,7 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
     ...(reports ? {
       status: b.status || undefined, timed: b.timed || undefined, band: b.band || undefined, lead_band: b.leadBand || undefined,
       age: b.age || undefined, first_kind: b.firstKind || undefined, first_origin: b.firstOrigin || undefined, vendor: b.vendor || undefined,
-      unserved: b.unserved ? 'true' : undefined, origin: b.origin || base.origin,
+      credit: b.credit || undefined, unserved: b.unserved ? 'true' : undefined, origin: b.origin || base.origin,
     } : {
       class: cls === 'malware' ? undefined : cls,
     }),
@@ -73,9 +75,14 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
     sort: b.sort || undefined, dir: b.dir || undefined,
     page: String(b.page + 1), limit: String(PAGE),
   }
-  const { data, loading, error } = useGet<Page<unknown>>('/api/v1/records', params)
-  const rows = error ? [] : data?.rows ?? []
-  const total = error ? 0 : data?.total ?? 0
+  const got = useGet<Page<unknown>>('/api/v1/records', params)
+  const { data, error } = got
+  // While another list loads, the page still held is of the list before. Its rows are of another shape, so they are
+  // not drawn as this one's, and the list counts as loading until its own page is here.
+  const held = !error && data?.kind === b.kind ? data : null
+  const loading = got.loading || (!error && data != null && !held)
+  const rows = held?.rows ?? []
+  const total = held?.total ?? 0
   // A filter changed elsewhere can leave the page index past the end of the list.
   useEffect(() => {
     if (data && !loading && b.page > 0 && data.offset >= data.total) set({ page: 0 })
@@ -124,6 +131,7 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
     if (b.firstOrigin) scope.push(`first reported by ${sourceName(meta, 'origin', b.firstOrigin)}`)
     if (b.origin || f.origin) scope.push(`reported by ${sourceName(meta, 'origin', b.origin || f.origin)}`)
     if (b.vendor) scope.push(`names ${sourceName(meta, 'vendor', b.vendor)}`)
+    if (b.credit) scope.push(`credits ${creditName(b.credit)}`)
     const verb = f.anchor === 'published' ? 'published' : 'entered in the database'
     scope.push(b.month ? `${verb} in ${monthLabel(b.month)}` : anyDate ? `${verb} at any time` : `${verb} ${range}`)
   } else {
@@ -328,6 +336,7 @@ export function BrowseSection({ f, meta, b, set, replace, kind }: {
         {reports && b.firstOrigin && tag(<>First reported by {sourceName(meta, 'origin', b.firstOrigin)}</>, { firstOrigin: '' })}
         {reports && b.origin && tag(<>Reported by {sourceName(meta, 'origin', b.origin)}</>, { origin: '' })}
         {reports && b.vendor && tag(<>Names {sourceName(meta, 'vendor', b.vendor)}</>, { vendor: '' })}
+        {reports && b.credit && tag(<>Credits {creditName(b.credit)}</>, { credit: '' })}
         {reports && b.unserved && tag(<>Every ecosystem in the database</>, { unserved: false })}
         {blocks && own && tag(<>By the date of Chainguard’s verdict</>, { by: '' })}
         {blocks && b.source && tag(<>Flagged by {sourceName(meta, 'block_source', b.source)}</>, { source: '' })}

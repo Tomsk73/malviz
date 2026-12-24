@@ -20,8 +20,10 @@ func (s *Server) records(ctx context.Context, p params) (any, error) {
 	}
 	var q string
 	var w *where
-	switch kind := p.get("kind"); kind {
+	kind := p.get("kind")
+	switch kind {
 	case "", "reports":
+		kind = "reports"
 		q, w, err = p.reportRecords()
 	case "blocks":
 		q, w, err = p.blockRecords()
@@ -45,7 +47,9 @@ func (s *Server) records(ctx context.Context, p params) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return row{"params": p.echo(), "rows": rows, "total": total["total"], "limit": limit, "offset": offset}, nil
+	// The kind is stated with the rows: the three lists have different rows,
+	// and whoever holds a page must be able to tell which it is.
+	return row{"params": p.echo(), "kind": kind, "rows": rows, "total": total["total"], "limit": limit, "offset": offset}, nil
 }
 
 // sorts are the columns a list can be ordered by, per kind, with the default
@@ -172,9 +176,17 @@ func (p params) reportRecords() (string, *where, error) {
 	if v := p.get("q"); v != "" {
 		w.add("(lower(name) LIKE ? OR lower(mal_id) = ?)", contains(v), strings.ToLower(v))
 	}
+	// What Chainguard's own verdicts record on the entries of the list the
+	// report speaks for: every one of them for a report, the one version for
+	// a version a report names.
+	own := `b.ecosystem = f.ecosystem AND b.pkg_key = f.pkg_key AND b.own_at IS NOT NULL AND f.mal_id = ANY(b.mal_ids)`
+	if p.Unit == facts.UnitVersion {
+		own += ` AND (f.all_versions OR b.ver_key = f.ver_key)`
+	}
 	q := `SELECT mal_id, ecosystem, name, version, all_versions, published, imported, status, blocked_at, own_at, ref_at,
        first_kind, timed, ` + lag + ` AS lag_hours, first_origin, origins, vendors,
-       ` + across("credits", "ARRAY[f.mal_id]") + ` AS credits, ` + creditedOf("ARRAY[f.mal_id]") + ` AS credited`
+       ` + across("credits", "ARRAY[f.mal_id]") + ` AS credits, ` + creditedOf("ARRAY[f.mal_id]") + ` AS credited,
+       (SELECT coalesce(array_agg(DISTINCT s.v ORDER BY s.v), '{}') FROM fact_block b, unnest(b.signals) AS s(v) WHERE ` + own + `) AS own_signals`
 	if p.Unit == facts.UnitReport {
 		q += `, versions, versions_blocked`
 	}
